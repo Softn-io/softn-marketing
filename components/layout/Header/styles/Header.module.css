@@ -27,7 +27,17 @@
   transform: none;
 }
 
+/*
+ * The link's own box carries the hit target: one --softn-space-1 step of block padding grows it past
+ * the 24px minimum, and the matching negative margin keeps its layout box at the text height, so the
+ * nav row, the header height and the text baseline stay exactly where they were and only the
+ * clickable area grows. `inline-flex` is what lets the padding add to the box of an inline link.
+ */
 .nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding-block: var(--softn-space-1);
+  margin-block: calc(-1 * var(--softn-space-1));
   color: var(--softn-color-tertiary);
   text-decoration: underline;
   text-decoration-color: transparent;
