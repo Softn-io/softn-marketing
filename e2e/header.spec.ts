@@ -2302,6 +2302,15 @@ test.describe('header: interactive touch targets', () => {
   const toggleNameFor = (scheme: 'dark' | 'light') =>
     scheme === 'dark' ? nav.themeToggle.toLight : nav.themeToggle.toDark
 
+  /**
+   * Resolves once the hydrated toggle announces the name the emulated scheme implies. The toggle
+   * reads the resolved theme once it has hydrated, which the attribute the inline script wrote does
+   * not wait for: until then it still announces the brand default, so a measurement taken before
+   * that would read the pre-hydration label.
+   */
+  const awaitToggleNamedFor = (page: Page, scheme: 'dark' | 'light'): Promise<void> =>
+    expect(header(page).getByRole('button', { name: TOGGLE_NAME })).toHaveAccessibleName(toggleNameFor(scheme))
+
   for (const scheme of ['dark', 'light'] as const) {
     test(`desktop: every interactive header control is at least ${MIN_TARGET}×${MIN_TARGET} px at 1024 and 1280 (${scheme})`, async ({
       page,
@@ -2314,12 +2323,7 @@ test.describe('header: interactive touch targets', () => {
         await page.setViewportSize({ width, height: 800 })
         await page.goto('/preview')
         await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
-        // The toggle reads the resolved theme once it has hydrated, which the attribute the inline
-        // script wrote does not wait for: until then it still announces the brand default. Wait for
-        // the name the emulated scheme implies before the measurement reads the control.
-        await expect(header(page).getByRole('button', { name: TOGGLE_NAME })).toHaveAccessibleName(
-          toggleNameFor(scheme),
-        )
+        await awaitToggleNamedFor(page, scheme)
         // The self-hosted fonts swap after load and move every text block: measure the settled layout.
         await page.evaluate(() => document.fonts.ready)
         // Top of the page: the logo, the five nav links and the theme toggle — the burger is
@@ -2378,12 +2382,7 @@ test.describe('header: interactive touch targets', () => {
         await page.setViewportSize({ width, height: 800 })
         await page.goto('/preview')
         await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
-        // Same hydration lag as the desktop variant: the toggle announces the brand default until it
-        // has read the resolved theme, so wait for the name the emulated scheme implies at this width
-        // too, instead of reading whichever label the first paint left.
-        await expect(header(page).getByRole('button', { name: TOGGLE_NAME })).toHaveAccessibleName(
-          toggleNameFor(scheme),
-        )
+        await awaitToggleNamedFor(page, scheme)
         await page.evaluate(() => document.fonts.ready)
         // Below lg the navigation lives in the drawer (outside the header landmark) and the CTA
         // wrapper is display:none: the visible interactive controls are logo, burger and toggle.
