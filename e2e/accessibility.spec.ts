@@ -62,10 +62,10 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from './support/test'
 import { awaitConsentUiSettled } from './support/consent'
-import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
+import { HERO_CTA_ID, SECTION_IDS } from '../lib/navigation/anchors'
 import { hero, nav } from '../locales/fr/hero'
 
-/** localStorage key the inline theme script reads; same contract as `lib/theme`. */
+/** localStorage key the inline theme script reads; same contract as `lib/browser/theme`. */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 /** The machine-checkable WCAG 2.1 A and AA rule tags. */

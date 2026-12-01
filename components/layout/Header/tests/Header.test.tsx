@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ASSISTANT_NAME } from '@/locales/fr/chatbot'
 import { nav } from '@/locales/fr/hero'
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 import { Header } from '../Header'
 
 beforeEach(() => {

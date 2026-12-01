@@ -28,9 +28,9 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from './support/test'
 import { awaitConsentUiSettled, seedStoredConsent } from './support/consent'
-import { FOOTER_LINKS } from '../lib/footerLinks'
-import { SITE_ROUTES } from '../lib/routes'
-import { SITE_URL } from '../lib/site'
+import { FOOTER_LINKS } from '../lib/navigation/footerLinks'
+import { SITE_ROUTES } from '../lib/navigation/routes'
+import { SITE_URL } from '../lib/site/site'
 import { chatbot } from '../locales/fr/chatbot'
 import { footer } from '../locales/fr/footer'
 import { nav } from '../locales/fr/hero'
@@ -40,7 +40,7 @@ import { metadataContent } from '../locales/fr/metadata'
 // The rendered contents (one h1, the sections in order), not the raw locale maps.
 import { cookiesContent, mentionsContent, privacyContent } from '../components/sections/LegalPage/data/legalSections'
 
-/** localStorage key the inline theme script reads; same contract as `lib/theme`. */
+/** localStorage key the inline theme script reads; same contract as `lib/browser/theme`. */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 /** The machine-checkable WCAG 2.1 A and AA rule tags (same list as `e2e/accessibility.spec.ts`). */
@@ -113,7 +113,7 @@ test.describe('legal pages: metadata and document structure', () => {
       await expect(page).toHaveTitle(entry.meta.title)
       // The policy the three routes share (lib/legal/meta.ts): indexable, links carry no signal.
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, nofollow')
-      // Each page owns its canonical URL, written once in lib/routes.ts.
+      // Each page owns its canonical URL, written once in lib/navigation/routes.ts.
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${SITE_URL}${entry.route}`)
 
       // Landmarks: the minimal chrome, the page itself, the shared footer.

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { readEnv, type Env } from '@/lib/env'
+import { readEnv, type Env } from '@/lib/env/env'
 
 /** Value accepted in a Baserow row: the scalar and multi-value shapes the REST API writes. */
 export type BaserowFieldValue = string | number | boolean | readonly string[]
@@ -150,7 +150,7 @@ const areVerifiedFieldsIntact = (
 /**
  * Runs one write against a Baserow row endpoint and validates its answer.
  *
- * Server-only by convention: it reads the secret token from `lib/env.ts` and must be imported only
+ * Server-only by convention: it reads the secret token from `lib/env/env.ts` and must be imported only
  * from Server Actions or other server code. The base URL comes from the validated `BASEROW_API_URL`
  * (https only, Baserow Cloud by default), so a form value can never redirect the token. A missing
  * token returns `not-configured` without a network call, so a build or a preview without the

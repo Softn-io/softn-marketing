@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL } from '@/lib/site/site'
 
 /**
  * robots.txt: every route is crawlable except the gated `/preview` page. The disallow is intended

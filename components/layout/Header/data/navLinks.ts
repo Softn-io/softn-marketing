@@ -1,7 +1,7 @@
 import { ASSISTANT_NAME } from '@/locales/fr/chatbot'
 import { nav } from '@/locales/fr/hero'
-import { SECTION_IDS, type SectionId } from '@/lib/anchors'
-import { interpolate } from '@/lib/interpolate'
+import { SECTION_IDS, type SectionId } from '@/lib/navigation/anchors'
+import { interpolate } from '@/lib/text/interpolate'
 
 export type NavLink = {
   id: SectionId

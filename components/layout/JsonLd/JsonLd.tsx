@@ -1,5 +1,5 @@
 import { serializeJsonLd } from '@/lib/seo/serializeJsonLd'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL } from '@/lib/site/site'
 import { metadataContent } from '@/locales/fr/metadata'
 
 const { professionalService } = metadataContent.structuredData

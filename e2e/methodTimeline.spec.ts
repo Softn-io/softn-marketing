@@ -21,7 +21,7 @@
  */
 import { expect, test, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { SECTION_IDS } from '../lib/anchors'
+import { SECTION_IDS } from '../lib/navigation/anchors'
 import { method } from '../locales/fr/method'
 
 /** One sticky step of the stagger between two blocks: the design's 30px mapped to --softn-space-8. */

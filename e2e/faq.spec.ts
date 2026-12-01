@@ -22,11 +22,11 @@
  */
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from './support/test'
-import { SECTION_IDS } from '../lib/anchors'
+import { SECTION_IDS } from '../lib/navigation/anchors'
 import { faq } from '../locales/fr/faq'
 import { nav } from '../locales/fr/hero'
 
-/** localStorage key the inline theme script reads; same contract as `lib/theme`. */
+/** localStorage key the inline theme script reads; same contract as `lib/browser/theme`. */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 /** Same WCAG 2.1 A/AA tag set as the coming-soon suite's axe audits. */

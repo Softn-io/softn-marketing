@@ -13,7 +13,7 @@
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import { BOOKING_MANAGE_TOKEN_MAX_LENGTH } from '@/schemas/bookingManageLimits'
 
 /** Path of the manage page, the one a token is appended to as its last segment. */

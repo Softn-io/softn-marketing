@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 import { EMAIL_LINK_COLOR } from '@/lib/email/emailColors'
 import { bookingManage } from '@/locales/fr/bookingManage'
 import { bookingEmails } from '@/locales/fr/bookingEmails'
@@ -39,8 +39,8 @@ const interpolateMock = vi.hoisted(() => ({ fail: false }))
 
 vi.mock('@/lib/google/gmail', () => gmailMock)
 vi.mock('@/lib/google/calendar', () => calendarMock)
-vi.mock('@/lib/interpolate', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/interpolate')>()
+vi.mock('@/lib/text/interpolate', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/text/interpolate')>()
   return {
     interpolate: (template: string, values: Readonly<Record<string, string>>): string => {
       if (interpolateMock.fail) throw new Error('missing interpolation value')

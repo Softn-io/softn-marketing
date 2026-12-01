@@ -47,7 +47,7 @@ import {
   type BusyInterval,
 } from '@/lib/booking/availability'
 import type { BookingRules } from '@/lib/booking/rules'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import {
   getAccessToken,
   GOOGLE_REQUEST_TIMEOUT_MS,

@@ -21,7 +21,7 @@
  * folder.
  */
 import { expect, newGuardedContext, test, type Page } from './support/test'
-import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
+import { HERO_CTA_ID, SECTION_IDS } from '../lib/navigation/anchors'
 import { appel } from '../locales/fr/hero'
 import { chatbot } from '../locales/fr/chatbot'
 

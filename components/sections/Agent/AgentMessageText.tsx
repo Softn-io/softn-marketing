@@ -1,4 +1,4 @@
-import { SITE_ROUTES } from '@/lib/routes'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { contact } from '@/locales/fr/contact'
 import { ASSISTANT_NAME, chatbot } from '@/locales/fr/chatbot'
 import styles from './styles/Agent.module.css'
@@ -33,7 +33,7 @@ export type AgentMessageTextProps = {
  * Renders one message, turning its link placeholders into real links.
  *
  * Everything is rendered as text: a model answer never becomes HTML. `{contactPageLink}` targets the
- * contact page and `{privacyPolicyLink}` the privacy policy, both paths read from `lib/routes.ts`;
+ * contact page and `{privacyPolicyLink}` the privacy policy, both paths read from `lib/navigation/routes.ts`;
  * each label comes from the calling copy, so the words a sentence places inside a link are the words
  * a visitor reads. A placeholder a caller does not fill renders as the locale writes it, never as an
  * empty link.

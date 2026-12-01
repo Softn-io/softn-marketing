@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { SECTION_IDS } from '@/lib/anchors'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
 import { ASSISTANT_INTENT_EVENT, ASSISTANT_INTENTS, type AssistantIntentDetail } from '@/lib/assistant/intent'
 import { BookingCta } from './BookingCta'
 

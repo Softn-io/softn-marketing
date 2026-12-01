@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { SECTION_IDS, type SectionId } from '@/lib/anchors'
+import { SECTION_IDS, type SectionId } from '@/lib/navigation/anchors'
 
 /** Share of the viewport height, counted from the top, that the reading band leaves below it. */
 const READING_BAND_BOTTOM_INSET = 60

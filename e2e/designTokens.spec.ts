@@ -1,5 +1,5 @@
 import { expect, newGuardedContext, test } from './support/test'
-import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
+import { HERO_CTA_ID, SECTION_IDS } from '../lib/navigation/anchors'
 
 /**
  * QA check 4a-1 (role contract): every computed design value on the key elements must exist

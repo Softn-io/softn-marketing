@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SITE_ROUTES } from '@/lib/routes'
-import { SITE_URL } from '@/lib/site'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
+import { SITE_URL } from '@/lib/site/site'
 import sitemap from './sitemap'
 
 describe('sitemap', () => {

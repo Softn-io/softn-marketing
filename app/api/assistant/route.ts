@@ -2,7 +2,12 @@ import { buildAssistantSystemPrompt } from '@/lib/assistant/systemPrompt'
 import { requestChatCompletion, type MistralFailure } from '@/lib/assistant/mistral'
 import { getOkfBundle } from '@/lib/assistant/okf'
 import { resolveAssistantAnswer } from '@/lib/assistant/answer'
-import { ASSISTANT_RATE_LIMIT_POLICY, checkRateLimit, trustedClientIp, type RateLimitFailure } from '@/lib/rateLimit'
+import {
+  ASSISTANT_RATE_LIMIT_POLICY,
+  checkRateLimit,
+  trustedClientIp,
+  type RateLimitFailure,
+} from '@/lib/security/rateLimit'
 import { AssistantRequestSchema, type AssistantErrorCode } from '@/schemas/assistant'
 
 /** Route Handlers that read the bundle from disk must run on the Node.js runtime. */

@@ -3,7 +3,7 @@
 import { Check } from 'lucide-react'
 import { useActionState, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@components/ui/Button'
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 import { interpolateSegments } from '@/lib/text/interpolateSegments'
 import { comingSoon } from '@/locales/fr/comingSoon'
 import {

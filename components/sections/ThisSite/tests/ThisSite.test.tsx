@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { SECTION_IDS } from '@/lib/anchors'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
 import { thisSite } from '@/locales/fr/thisSite'
 import { ThisSite } from '../ThisSite'
 

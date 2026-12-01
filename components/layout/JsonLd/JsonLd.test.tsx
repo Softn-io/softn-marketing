@@ -2,7 +2,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { metadataContent } from '@/locales/fr/metadata'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL } from '@/lib/site/site'
 import { serializeJsonLd } from '@/lib/seo/serializeJsonLd'
 import { JsonLd } from './JsonLd'
 

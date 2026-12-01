@@ -31,10 +31,10 @@ permissions:
     resource: "lib/*/tests/*"
     effect: allow
   - action: edit
-    resource: "lib/*.test.ts"
+    resource: "lib/**/*.test.ts"
     effect: allow
   - action: edit
-    resource: "lib/*.test.tsx"
+    resource: "lib/**/*.test.tsx"
     effect: allow
   - action: edit
     resource: "hooks/tests/*"

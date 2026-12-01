@@ -1,7 +1,7 @@
 'use server'
 
-import { createBaserowRow } from '@/lib/baserow'
-import { readEnv } from '@/lib/env'
+import { createBaserowRow } from '@/lib/baserow/baserow'
+import { readEnv } from '@/lib/env/env'
 import { WaitlistSubmissionSchema } from '@/schemas/waitlist'
 import { WAITLIST_FIELDS, WAITLIST_MIN_DELAY_MS, WAITLIST_SOURCE, type WaitlistResult } from '@/schemas/waitlistLimits'
 

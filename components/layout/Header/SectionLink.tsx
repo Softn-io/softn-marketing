@@ -1,7 +1,7 @@
 'use client'
 
 import type { MouseEvent, ReactNode } from 'react'
-import { isPlainLeftClick } from '@/lib/pointer'
+import { isPlainLeftClick } from '@/lib/browser/pointer'
 import type { NavLink } from './data/navLinks'
 import { useActiveSectionContext } from './context/ActiveSectionContext'
 

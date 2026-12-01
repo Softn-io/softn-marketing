@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 
 /**
  * EU regional chat completions endpoint of the Mistral AI API, so inference runs in Mistral's
@@ -134,7 +134,7 @@ const isTimeoutError = (error: unknown): boolean =>
 /**
  * Sends one chat completion request and validates the response shape.
  *
- * The API key is read from the validated server environment (`lib/env.ts`) on every call, so a
+ * The API key is read from the validated server environment (`lib/env/env.ts`) on every call, so a
  * server started with a new key does not need a restart, and a missing key never reaches the
  * network. The Mistral response body is never logged nor returned raw: it can echo the question.
  */

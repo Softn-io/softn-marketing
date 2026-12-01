@@ -24,7 +24,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL } from '@/lib/site/site'
 import {
   EMAIL_FOOTER_TEXT_COLOR,
   EMAIL_LINK_COLOR,

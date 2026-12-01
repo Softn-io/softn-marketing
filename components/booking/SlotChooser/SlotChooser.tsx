@@ -6,7 +6,7 @@ import type { BookingSlot } from '@/lib/booking/availability'
 import type { BookingDayGroup } from '@/lib/booking/days'
 import { formatBookingTimeLabel } from '@/lib/booking/labels'
 import { BOOKING_RULES } from '@/lib/booking/rules'
-import { prefersReducedMotion } from '@/lib/motion'
+import { prefersReducedMotion } from '@/lib/browser/motion'
 import styles from './SlotChooser.module.css'
 
 /** Props of {@link SlotChooser}. */

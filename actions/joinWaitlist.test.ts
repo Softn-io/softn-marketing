@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createBaserowRow } from '@/lib/baserow'
+import { createBaserowRow } from '@/lib/baserow/baserow'
 import { WAITLIST_FIELDS, WAITLIST_MIN_DELAY_MS, WAITLIST_SOURCE } from '@/schemas/waitlistLimits'
 import { joinWaitlist } from './joinWaitlist'
 
-vi.mock('@/lib/baserow', () => ({
+vi.mock('@/lib/baserow/baserow', () => ({
   createBaserowRow: vi.fn(),
 }))
 

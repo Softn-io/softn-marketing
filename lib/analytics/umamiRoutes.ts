@@ -2,7 +2,7 @@
  * First-party routes of the Umami proxy, and the rewrites that map them to the Umami origin.
  *
  * This module is the single source the rewrites in `next.config.ts`, the home-page
- * `frame-ancestors` of `lib/securityHeaders.ts` and the loader of `lib/analytics/umami.ts` build
+ * `frame-ancestors` of `lib/security/securityHeaders.ts` and the loader of `lib/analytics/umami.ts` build
  * from, so a path change cannot leave the proxy and the injected `src` out of step.
  *
  * It imports nothing: `next.config.ts` (Node) and the loader (browser) both import it, so it must

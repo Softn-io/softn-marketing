@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BOOKING_OPEN_QUERY_KEY, SECTION_IDS } from '@/lib/anchors'
+import { BOOKING_OPEN_QUERY_KEY, SECTION_IDS } from '@/lib/navigation/anchors'
 import { ASSISTANT_INTENT_EVENT, ASSISTANT_INTENTS } from '@/lib/assistant/intent'
-import { interpolate } from '@/lib/interpolate'
-import { SITE_ROUTES } from '@/lib/routes'
+import { interpolate } from '@/lib/text/interpolate'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { ASSISTANT_QUESTION_MAX_LENGTH } from '@/schemas/assistantLimits'
 import { agent } from '@/locales/fr/agent'
 import { ASSISTANT_NAME, chatbot } from '@/locales/fr/chatbot'

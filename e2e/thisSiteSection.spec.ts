@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './support/test'
-import { SECTION_IDS } from '../lib/anchors'
+import { SECTION_IDS } from '../lib/navigation/anchors'
 import { thisSite } from '../locales/fr/thisSite'
 
 /**
@@ -19,7 +19,7 @@ import { thisSite } from '../locales/fr/thisSite'
  *   overflow at phone widths.
  */
 
-/** localStorage key the inline theme script reads; same contract as `lib/theme`. */
+/** localStorage key the inline theme script reads; same contract as `lib/browser/theme`. */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 /** The stylesheet's two-column breakpoint: the package `md`, 48rem = 768px. */

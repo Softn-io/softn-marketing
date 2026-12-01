@@ -5,7 +5,7 @@
  * preview title, and no canonical URL that could make it compete with the coming-soon home page.
  *
  * The 404 answer when the gate is off (`ENABLE_PREVIEW_ROUTE` unset/false outside development) is
- * the gate helper's own contract, covered by the unit tests of `lib/preview.test.ts`; this suite
+ * the gate helper's own contract, covered by the unit tests of `lib/env/preview.test.ts`; this suite
  * always runs the server with the flag on (see `playwright.config.ts`).
  */
 import { expect, test } from './support/test'

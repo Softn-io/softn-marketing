@@ -17,7 +17,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { bookingManageLinkOrigin } from '@/lib/booking/event'
 import { runBookingReminders } from '@/lib/booking/reminders'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import { readSubjectToken } from '@/lib/google/auth'
 
 /** The job talks to Google and may send a handful of emails; this is its budget, not a visitor's. */

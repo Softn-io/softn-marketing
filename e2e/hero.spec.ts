@@ -17,9 +17,9 @@
  */
 import { expect, newGuardedContext, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
+import { HERO_CTA_ID, SECTION_IDS } from '../lib/navigation/anchors'
 import { ASSISTANT_INTENTS, ASSISTANT_INTENT_EVENT } from '../lib/assistant/intent'
-import { interpolate } from '../lib/interpolate'
+import { interpolate } from '../lib/text/interpolate'
 import { ASSISTANT_NAME } from '../locales/fr/chatbot'
 import { hero } from '../locales/fr/hero'
 

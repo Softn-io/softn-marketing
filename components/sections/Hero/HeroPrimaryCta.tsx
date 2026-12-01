@@ -1,5 +1,5 @@
 import { BookingCta } from '@components/ui/BookingCta'
-import { HERO_CTA_ID } from '@/lib/anchors'
+import { HERO_CTA_ID } from '@/lib/navigation/anchors'
 import { hero } from '@/locales/fr/hero'
 
 /**

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { FOOTER_LINKS } from '@/lib/footerLinks'
-import { SITE_ROUTES } from '@/lib/routes'
+import { FOOTER_LINKS } from '@/lib/navigation/footerLinks'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { footer } from '@/locales/fr/footer'
 import { FooterNav } from '../FooterNav'
 
@@ -29,7 +29,7 @@ describe('FooterNav', () => {
   it('renders every entry with its locale label and its href from SITE_ROUTES', () => {
     render(<FooterNav />)
 
-    // The map in lib/footerLinks.ts must read the routes from SITE_ROUTES, not repeat a path.
+    // The map in lib/navigation/footerLinks.ts must read the routes from SITE_ROUTES, not repeat a path.
     expect(FOOTER_LINKS.map((link) => link.href)).toEqual([
       SITE_ROUTES.contact,
       SITE_ROUTES.legalNotice,

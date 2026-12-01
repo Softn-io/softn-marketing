@@ -69,7 +69,7 @@ A hook blocks `pnpm add` and equivalents. Every dependency goes through a **"Dep
 ## Security and GDPR
 
 - Cookie banner kept. No third party before consent.
-- The Baserow token and every secret stay server-side, and the Google booking connection is keyless. Env vars validated in `lib/env.ts`.
+- The Baserow token and every secret stay server-side, and the Google booking connection is keyless. Env vars validated in `lib/env/env.ts`.
 - Every processor (Baserow, Google Calendar, Google Meet, Mistral AI, Upstash, Vercel, Umami) is listed in `docs/rgpd/processors.md`: role, data, hosting, DPA, transfer safeguard outside the EU.
 - Legal pages: legal notice (mentions légales), privacy policy, cookie policy.
 - No personal data in logs or analytics events.

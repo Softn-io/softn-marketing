@@ -1,6 +1,6 @@
 import { expect, newGuardedContext, test, type APIResponse, type Page } from './support/test'
-import { cspHashSourceOf } from '../lib/securityHeaders'
-import { themeInitScript } from '../lib/theme'
+import { cspHashSourceOf } from '../lib/security/securityHeaders'
+import { themeInitScript } from '../lib/browser/theme'
 
 const EXPECTED_HEADERS = [
   'content-security-policy',

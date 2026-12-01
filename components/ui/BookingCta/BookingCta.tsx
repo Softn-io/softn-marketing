@@ -2,9 +2,9 @@
 
 import type { MouseEvent, ReactNode } from 'react'
 import { Button } from '@components/ui/Button'
-import { SECTION_IDS, goToSection } from '@/lib/anchors'
+import { SECTION_IDS, goToSection } from '@/lib/navigation/anchors'
 import { ASSISTANT_INTENTS, dispatchAssistantIntent } from '@/lib/assistant/intent'
-import { isPlainLeftClick } from '@/lib/pointer'
+import { isPlainLeftClick } from '@/lib/browser/pointer'
 
 type BookingCtaProps = {
   children: ReactNode

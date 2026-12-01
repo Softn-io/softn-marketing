@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Logo } from '@components/ui/Logo'
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 import { footer } from '@/locales/fr/footer'
 import { nav } from '@/locales/fr/hero'
 import { FooterNav } from './FooterNav'
@@ -13,7 +13,7 @@ const copyright = interpolate(footer.copyright, { year: String(new Date().getFul
  * Site footer: the wordmark back to the home page, the copyright and the navigation to the contact
  * page, the three legal pages and the cookie-settings control.
  *
- * Server component. Every string comes from `locales/fr/`, the routes from `lib/routes.ts`, so no
+ * Server component. Every string comes from `locales/fr/`, the routes from `lib/navigation/routes.ts`, so no
  * path and no wording is written twice; the navigation itself is `FooterNav`, shared with the
  * coming-soon footer. The cookie-settings control is a small client island that opens the consent
  * preferences dialog.

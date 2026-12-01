@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { FOOTER_LINKS } from '@/lib/footerLinks'
+import { FOOTER_LINKS } from '@/lib/navigation/footerLinks'
 import { footer } from '@/locales/fr/footer'
 import { CookieSettingsButton } from './CookieSettingsButton'
 import styles from './styles/Footer.module.css'

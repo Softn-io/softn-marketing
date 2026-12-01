@@ -1,6 +1,6 @@
 import { ArrowDown } from 'lucide-react'
-import { SECTION_IDS } from '@/lib/anchors'
-import { interpolate } from '@/lib/interpolate'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
+import { interpolate } from '@/lib/text/interpolate'
 import { ASSISTANT_NAME } from '@/locales/fr/chatbot'
 import { hero } from '@/locales/fr/hero'
 import styles from './styles/Hero.module.css'

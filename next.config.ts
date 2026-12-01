@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next'
 import { UMAMI_REWRITES } from './lib/analytics/umamiRoutes'
-import { buildSecurityHeaders } from './lib/securityHeaders'
+import { buildSecurityHeaders } from './lib/security/securityHeaders'
 
 const nextConfig: NextConfig = {
   reactCompiler: true,

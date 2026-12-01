@@ -36,7 +36,7 @@ You may run as a subagent (Claude Code) or as a supervised worker under Orca, on
 
 - No secret in the repo or its recent history; no key in a `NEXT_PUBLIC_*` variable; `.env.example` contains no real value.
 
-- Variables are validated once in `lib/env.ts`.
+- Variables are validated once in `lib/env/env.ts`.
 
 ### Route Handlers, Server Actions, webhooks
 

@@ -10,8 +10,8 @@ import {
   type Page,
 } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { HERO_CTA_ID, type SectionId } from '../lib/anchors'
-import { interpolate } from '../lib/interpolate'
+import { HERO_CTA_ID, type SectionId } from '../lib/navigation/anchors'
+import { interpolate } from '../lib/text/interpolate'
 import { ASSISTANT_NAME } from '../locales/fr/chatbot'
 import { hero, nav } from '../locales/fr/hero'
 import { offers } from '../locales/fr/offers'

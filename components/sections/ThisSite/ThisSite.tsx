@@ -1,4 +1,4 @@
-import { SECTION_IDS } from '@/lib/anchors'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
 import { thisSite } from '@/locales/fr/thisSite'
 import { ThisSiteTabs } from './ThisSiteTabs'
 import { ThisSiteTotal } from './ThisSiteTotal'

@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BookingSlot } from '@/lib/booking/availability'
 import { formatSlotLabel } from '@/lib/booking/labels'
 import { BOOKING_RULES } from '@/lib/booking/rules'
-import { interpolate } from '@/lib/interpolate'
-import { prefersReducedMotion } from '@/lib/motion'
+import { interpolate } from '@/lib/text/interpolate'
+import { prefersReducedMotion } from '@/lib/browser/motion'
 import { chatbot } from '@/locales/fr/chatbot'
 import {
   BOOKING_HONEYPOT_FIELD,

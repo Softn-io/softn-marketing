@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 import { comingSoon } from '@/locales/fr/comingSoon'
 import type { WaitlistAction } from '@/schemas/waitlistLimits'
 import { WaitlistForm } from '../WaitlistForm'

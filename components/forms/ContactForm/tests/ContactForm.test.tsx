@@ -8,7 +8,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SITE_ROUTES } from '@/lib/routes'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { contact } from '@/locales/fr/contact'
 import { CONTACT_FIELDS, CONTACT_MESSAGE_MIN_LENGTH, CONTACT_MIN_FILL_MS } from '@/schemas/contactLimits'
 import { ContactForm } from '../ContactForm'

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { SITE_ROUTES } from '@/lib/routes'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { chatbot } from '@/locales/fr/chatbot'
 import { contact } from '@/locales/fr/contact'
 import { cookiesContent, mentionsContent, privacyContent } from '../index'

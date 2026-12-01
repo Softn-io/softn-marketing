@@ -1,6 +1,11 @@
 import { after } from 'next/server'
-import { ASSISTANT_RATE_LIMIT_POLICY, checkRateLimit, trustedClientIp, type RateLimitFailure } from '@/lib/rateLimit'
-import { createBaserowRow, type BaserowFailure } from '@/lib/baserow'
+import {
+  ASSISTANT_RATE_LIMIT_POLICY,
+  checkRateLimit,
+  trustedClientIp,
+  type RateLimitFailure,
+} from '@/lib/security/rateLimit'
+import { createBaserowRow, type BaserowFailure } from '@/lib/baserow/baserow'
 import {
   bookingDayKeyOfInstant,
   bookingDayRangeOfInstant,
@@ -23,7 +28,7 @@ import {
 import { bookingLeadFields, BOOKING_LEAD_REQUIRED_FIELD_CHECKS } from '@/lib/booking/lead'
 import { readBookingLinkSecret } from '@/lib/booking/manageToken'
 import { BOOKING_RULES } from '@/lib/booking/rules'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import { readSubjectToken } from '@/lib/google/auth'
 import {
   countBookedCallsPerDay,

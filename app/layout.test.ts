@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { metadataContent } from '@/locales/fr/metadata'
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL } from '@/lib/site/site'
 
 vi.mock('./fonts', () => ({
   plusJakartaSans: { variable: '' },

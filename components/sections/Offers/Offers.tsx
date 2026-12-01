@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useRef, useState } from 'react'
-import { SECTION_IDS, goToSection } from '@/lib/anchors'
+import { SECTION_IDS, goToSection } from '@/lib/navigation/anchors'
 import { ASSISTANT_INTENTS, dispatchAssistantIntent } from '@/lib/assistant/intent'
 import { offers } from '@/locales/fr/offers'
 import { OFFER_TONES, OfferCard, offerActionId, type OfferId } from './OfferCard'
