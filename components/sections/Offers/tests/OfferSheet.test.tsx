@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { ASSISTANT_INTENT_EVENT } from '@/lib/assistant/intent'
 import { SECTION_IDS } from '@/lib/anchors'
 import { interpolate } from '@/lib/interpolate'
@@ -21,6 +21,16 @@ const openSheet = async (offer: (typeof OFFERS)[number]) => {
 
 beforeEach(() => {
   window.location.hash = ''
+})
+
+/**
+ * The sheet arrives through `next/dynamic`, so the first open in a file pays its module transform
+ * and evaluation (Base UI included), which can outlast the `findBy` default timeout under the
+ * parallel full-suite load; later opens read the module cache. Evaluating the module here keeps
+ * every open in this file on the cached path.
+ */
+beforeAll(async () => {
+  await import('../OfferSheet')
 })
 
 afterEach(cleanup)
