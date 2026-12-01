@@ -32,7 +32,7 @@ import { expect, test, type Page, type Route } from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { create, deriveHmacKeySecret } from 'altcha-lib/frameworks/nextjs'
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2'
-import { SITE_ROUTES } from '../lib/routes'
+import { SITE_ROUTES } from '../lib/navigation/routes'
 import { contact } from '../locales/fr/contact'
 import { minimalHeader } from '../locales/fr/minimalHeader'
 
@@ -45,7 +45,7 @@ test.beforeEach(({ page }) => {
   seedStoredConsent(page)
 })
 
-/** localStorage key the inline theme script reads; same contract as `lib/theme`. */
+/** localStorage key the inline theme script reads; same contract as `lib/browser/theme`. */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 /** Accessible copy of the consent label, from the validated locale. */

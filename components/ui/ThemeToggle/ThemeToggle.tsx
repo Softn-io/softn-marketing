@@ -3,7 +3,7 @@
 import { Moon, SunDim } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import { nav } from '@/locales/fr/hero'
-import { THEME_STORAGE_KEY, type Theme } from '@/lib/theme'
+import { THEME_STORAGE_KEY, type Theme } from '@/lib/browser/theme'
 import styles from './ThemeToggle.module.css'
 
 const LIGHT_THEME_PREFERENCE = '(prefers-color-scheme: light)'

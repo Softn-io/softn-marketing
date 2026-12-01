@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SECTION_IDS } from '@/lib/anchors'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
 import { Method } from '../Method'
 import { METHOD_TIMELINE_ID } from '../data/timelineParallax'
 

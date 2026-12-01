@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { z } from 'zod'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 
 /** Fixed window of the assistant's own rate limit, in milliseconds. */
 export const ASSISTANT_RATE_LIMIT_WINDOW_MS = 60_000

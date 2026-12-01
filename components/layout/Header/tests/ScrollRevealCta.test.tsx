@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HERO_CTA_ID } from '@/lib/anchors'
+import { HERO_CTA_ID } from '@/lib/navigation/anchors'
 import { ScrollRevealCta } from '../ScrollRevealCta'
 
 type ObserverCallback = (

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { CookieSettingsButton } from '@components/layout/Footer/CookieSettingsButton'
-import { interpolate } from '@/lib/interpolate'
-import { SITE_ROUTES } from '@/lib/routes'
+import { interpolate } from '@/lib/text/interpolate'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { footer } from '@/locales/fr/footer'
 import styles from './styles/BookingManage.module.css'
 

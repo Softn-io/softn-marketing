@@ -27,8 +27,8 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { SECTION_IDS } from '../lib/anchors'
-import { SITE_ROUTES } from '../lib/routes'
+import { SECTION_IDS } from '../lib/navigation/anchors'
+import { SITE_ROUTES } from '../lib/navigation/routes'
 import { agent } from '../locales/fr/agent'
 import { ASSISTANT_NAME, chatbot } from '../locales/fr/chatbot'
 

@@ -3,8 +3,8 @@ import { CookieConsentLoader } from '@components/layout/CookieConsent'
 import { JsonLd } from '@components/layout/JsonLd'
 import { plusJakartaSans, zalandoSans } from './fonts'
 import { metadataContent } from '@/locales/fr/metadata'
-import { SITE_URL } from '@/lib/site'
-import { themeInitScript } from '@/lib/theme'
+import { SITE_URL } from '@/lib/site/site'
+import { themeInitScript } from '@/lib/browser/theme'
 import './globals.css'
 
 const { home } = metadataContent

@@ -1,4 +1,4 @@
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 
 /**
  * Separator between a step's counter and its label in the caption line. Punctuation rather than copy:

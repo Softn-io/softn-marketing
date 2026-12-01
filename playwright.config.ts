@@ -36,7 +36,7 @@ export default defineConfig({
     env: {
       ENABLE_PREVIEW_ROUTE: 'true',
       // The Route Handlers call their providers server-side, where page.route cannot intercept:
-      // blanking every provider key (process.env wins over env files; lib/env treats '' as
+      // blanking every provider key (process.env wins over env files; lib/env/env treats '' as
       // unset) so no run can ever reach Google, Baserow or the model — or the Upstash
       // rate-limit store, which a production server without it fails closed on (CI runs `next
       // start` with no store; a local `.env.local` holding the Upstash variables must not make

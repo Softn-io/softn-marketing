@@ -12,7 +12,7 @@
  * from the site enters, and `Source` tells a contact message from a booking.
  */
 
-import type { BaserowFieldCheck, BaserowFields } from '@/lib/baserow'
+import type { BaserowFieldCheck, BaserowFields } from '@/lib/baserow/baserow'
 import type { ContactRequest } from '@/schemas/contact'
 import { CONTACT_SUBJECT_LABELS } from './subjects'
 

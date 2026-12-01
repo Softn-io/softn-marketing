@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react'
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 import { ASSISTANT_QUESTION_MAX_LENGTH } from '@/schemas/assistantLimits'
 import { agent } from '@/locales/fr/agent'
 import { chatbot } from '@/locales/fr/chatbot'

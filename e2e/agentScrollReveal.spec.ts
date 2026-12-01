@@ -23,7 +23,7 @@
  */
 import { expect, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { SECTION_IDS } from '../lib/anchors'
+import { SECTION_IDS } from '../lib/navigation/anchors'
 import { findFreeSlots, type BookingSlot } from '../lib/booking/availability'
 import { BOOKING_RULES } from '../lib/booking/rules'
 import { AGENT_QUESTION_INPUT_ID } from '../components/sections/Agent/AgentComposer'

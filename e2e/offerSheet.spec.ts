@@ -1,8 +1,8 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { SECTION_IDS } from '../lib/anchors'
-import { interpolate } from '../lib/interpolate'
+import { SECTION_IDS } from '../lib/navigation/anchors'
+import { interpolate } from '../lib/text/interpolate'
 import { ASSISTANT_NAME } from '../locales/fr/chatbot'
 import { offers } from '../locales/fr/offers'
 
@@ -17,7 +17,7 @@ import { offers } from '../locales/fr/offers'
  * The card-level journeys (grid, focus ring, pointer tilt) stay in `offers.spec.ts`.
  */
 
-/** localStorage key the inline theme script reads (same contract as `lib/theme`, `e2e/theme.spec.ts`). */
+/** localStorage key the inline theme script reads (same contract as `lib/browser/theme`, `e2e/theme.spec.ts`). */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 /** The machine-checkable WCAG 2.1 A and AA rule tags (`e2e/accessibility.spec.ts`). */

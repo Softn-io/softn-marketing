@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { SITE_ROUTES } from '@/lib/routes'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { interpolateSegments } from '@/lib/text/interpolateSegments'
 import { chatbot } from '@/locales/fr/chatbot'
 import { contact } from '@/locales/fr/contact'

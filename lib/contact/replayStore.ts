@@ -16,7 +16,7 @@
 
 import { z } from 'zod'
 import type { Store } from 'altcha-lib/frameworks/types'
-import { readEnv, type Env } from '@/lib/env'
+import { readEnv, type Env } from '@/lib/env/env'
 import { CONTACT_ALTCHA_TTL_SECONDS } from '@/schemas/contactLimits'
 
 /** Namespace of the challenge keys inside the shared Redis database. */

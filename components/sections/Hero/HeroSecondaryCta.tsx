@@ -1,4 +1,4 @@
-import { SECTION_IDS } from '@/lib/anchors'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
 import { hero } from '@/locales/fr/hero'
 import styles from './styles/Hero.module.css'
 

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { describe, expect, it } from 'vitest'
-import { cspHashSourceOf } from './lib/securityHeaders'
-import { themeInitScript } from './lib/theme'
+import { cspHashSourceOf } from './lib/security/securityHeaders'
+import { themeInitScript } from './lib/browser/theme'
 import { proxy } from './proxy'
 
 const requestFor = (path: string): NextRequest => new NextRequest(new URL(path, 'http://localhost:3100'))

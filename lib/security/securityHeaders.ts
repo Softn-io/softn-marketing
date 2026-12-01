@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { UMAMI_ORIGIN } from './analytics/umamiRoutes'
+// Stays relative: next.config.ts loads this module outside the '@/lib' TypeScript path alias.
+import { UMAMI_ORIGIN } from '../analytics/umamiRoutes'
 
 /** One HTTP response header, in the shape expected by `headers()` in `next.config.ts`. */
 export type HttpHeader = { key: string; value: string }

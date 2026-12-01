@@ -1,12 +1,12 @@
-import { checkRateLimit, trustedClientIp, type RateLimitFailure, type RateLimitPolicy } from '@/lib/rateLimit'
-import { createBaserowRow, type BaserowFailure, type BaserowResult } from '@/lib/baserow'
+import { checkRateLimit, trustedClientIp, type RateLimitFailure, type RateLimitPolicy } from '@/lib/security/rateLimit'
+import { createBaserowRow, type BaserowFailure, type BaserowResult } from '@/lib/baserow/baserow'
 import { hasJsonContentType, isSameOriginRequest } from '@/lib/http/guard'
 import { readContactAltcha, verifyContactAltchaPayload, type ContactAltcha } from '@/lib/contact/altcha'
 import { sendContactAutoReplyEmail, sendContactNotificationEmail, type ContactEmailOutcome } from '@/lib/contact/emails'
 import { contactDayKeyOfInstant } from '@/lib/contact/labels'
 import { contactLeadFields, CONTACT_LEAD_REQUIRED_FIELD_CHECKS, type ContactLead } from '@/lib/contact/lead'
 import { CONTACT_REPLAY_STORE_UNAVAILABLE } from '@/lib/contact/replayStore'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import { readSubjectToken } from '@/lib/google/auth'
 import {
   ContactRequestSchema,

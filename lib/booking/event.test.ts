@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { interpolate } from '@/lib/interpolate'
-import { SITE_URL } from '@/lib/site'
+import { interpolate } from '@/lib/text/interpolate'
+import { SITE_URL } from '@/lib/site/site'
 import { bookingManage } from '@/locales/fr/bookingManage'
 import { chatbot } from '@/locales/fr/chatbot'
 import { formatSlotLabel } from './labels'

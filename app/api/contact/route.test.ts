@@ -19,8 +19,8 @@ const emailMock = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/contact/altcha', () => altchaMock)
-vi.mock('@/lib/baserow', () => baserowMock)
-vi.mock('@/lib/rateLimit', () => rateLimitMock)
+vi.mock('@/lib/baserow/baserow', () => baserowMock)
+vi.mock('@/lib/security/rateLimit', () => rateLimitMock)
 vi.mock('@/lib/contact/emails', () => emailMock)
 
 let errorSpy: MockInstance
@@ -200,7 +200,7 @@ describe('POST /api/contact rate limit with the real limiter', () => {
 
   it('counts one store increment per submission, and refuses the sixth', async () => {
     // The route is loaded again with the real limiter, so the store calls are its own.
-    vi.doUnmock('@/lib/rateLimit')
+    vi.doUnmock('@/lib/security/rateLimit')
     vi.resetModules()
     const { POST: postWithRealLimiter } = await import('./route')
 

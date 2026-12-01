@@ -1,4 +1,4 @@
-import { SECTION_IDS } from '@/lib/anchors'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
 import { faq } from '@/locales/fr/faq'
 import { FaqAccordion } from './FaqAccordion'
 import { FaqJsonLd } from './FaqJsonLd'

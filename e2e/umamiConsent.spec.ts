@@ -4,8 +4,8 @@ import { bookingManage } from '../locales/fr/bookingManage'
 import { footer } from '../locales/fr/footer'
 import { cookieBanner } from '../locales/fr/legal'
 import { CONSENT_SCHEMA_VERSION, CONSENT_STORAGE_KEY } from '../lib/consent'
-import { SECTION_IDS } from '../lib/anchors'
-import { THEME_STORAGE_KEY } from '../lib/theme'
+import { SECTION_IDS } from '../lib/navigation/anchors'
+import { THEME_STORAGE_KEY } from '../lib/browser/theme'
 import { UMAMI_WEBSITE_ID } from '../lib/analytics/umami'
 import {
   UMAMI_API_PREFIX,

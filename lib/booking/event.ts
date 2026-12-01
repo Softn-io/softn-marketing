@@ -16,9 +16,9 @@
  * fresh one, and the reminder of a later send recomputes the same URL from the same id and start.
  */
 
-import { interpolate } from '@/lib/interpolate'
-import { readEnv } from '@/lib/env'
-import { SITE_URL } from '@/lib/site'
+import { interpolate } from '@/lib/text/interpolate'
+import { readEnv } from '@/lib/env/env'
+import { SITE_URL } from '@/lib/site/site'
 import { bookingManage } from '@/locales/fr/bookingManage'
 import { chatbot } from '@/locales/fr/chatbot'
 import { BOOKING_MANAGE_PATH, bookingManageToken, bookingManageUrl, readBookingLinkSecret } from './manageToken'

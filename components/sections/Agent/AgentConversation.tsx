@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { BOOKING_OPEN_QUERY_KEY } from '@/lib/anchors'
+import { BOOKING_OPEN_QUERY_KEY } from '@/lib/navigation/anchors'
 import { ASSISTANT_INTENT_EVENT, ASSISTANT_INTENTS, type AssistantIntentDetail } from '@/lib/assistant/intent'
-import { prefersReducedMotion } from '@/lib/motion'
+import { prefersReducedMotion } from '@/lib/browser/motion'
 import { chatbot } from '@/locales/fr/chatbot'
 import { AGENT_QUESTION_INPUT_ID, AgentComposer } from './AgentComposer'
 import { AgentMessages } from './AgentMessages'

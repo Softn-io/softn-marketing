@@ -1,4 +1,4 @@
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 import { agent } from '@/locales/fr/agent'
 import { ASSISTANT_NAME, chatbot } from '@/locales/fr/chatbot'
 

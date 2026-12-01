@@ -20,7 +20,7 @@
 
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2'
 import { create, deriveHmacKeySecret } from 'altcha-lib/frameworks/nextjs'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import { CONTACT_ALTCHA_TTL_SECONDS, CONTACT_FIELDS } from '@/schemas/contactLimits'
 import { contactReplayStore } from './replayStore'
 

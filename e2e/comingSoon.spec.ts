@@ -46,14 +46,14 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { FOOTER_LINKS } from '../lib/footerLinks'
-import { SITE_URL } from '../lib/site'
+import { FOOTER_LINKS } from '../lib/navigation/footerLinks'
+import { SITE_URL } from '../lib/site/site'
 import { comingSoon } from '../locales/fr/comingSoon'
 import { nav } from '../locales/fr/hero'
 import { metadataContent } from '../locales/fr/metadata'
 import { WAITLIST_MIN_DELAY_MS } from '../schemas/waitlistLimits'
 
-/** localStorage key the inline theme script reads; same contract as `lib/theme`. */
+/** localStorage key the inline theme script reads; same contract as `lib/browser/theme`. */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 /** The machine-checkable WCAG 2.1 A and AA rule tags (same list as `e2e/accessibility.spec.ts`). */

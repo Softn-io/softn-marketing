@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatSlotLabel } from '@/lib/booking/labels'
 import { BOOKING_RULES } from '@/lib/booking/rules'
-import { SITE_ROUTES } from '@/lib/routes'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { bookingManage } from '@/locales/fr/bookingManage'
 import { BookingManage } from '../BookingManage'
 

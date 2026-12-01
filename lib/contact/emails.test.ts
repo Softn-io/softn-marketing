@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SITE_ROUTES } from '@/lib/routes'
-import { SITE_URL } from '@/lib/site'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
+import { SITE_URL } from '@/lib/site/site'
 import { bookingEmails } from '@/locales/fr/bookingEmails'
 import { contact } from '@/locales/fr/contact'
 import { contactEmails } from '@/locales/fr/contactEmails'

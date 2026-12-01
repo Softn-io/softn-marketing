@@ -16,7 +16,7 @@ const rateLimitMock = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/google/calendar', () => calendarMock)
-vi.mock('@/lib/rateLimit', () => rateLimitMock)
+vi.mock('@/lib/security/rateLimit', () => rateLimitMock)
 
 let errorSpy: MockInstance
 

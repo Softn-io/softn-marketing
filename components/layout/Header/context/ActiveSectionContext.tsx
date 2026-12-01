@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import type { SectionId } from '@/lib/anchors'
+import type { SectionId } from '@/lib/navigation/anchors'
 import { useActiveSection, type ActiveSection } from '../hooks/useActiveSection'
 
 const ActiveSectionContext = createContext<ActiveSection>({ activeId: null, select: () => undefined })

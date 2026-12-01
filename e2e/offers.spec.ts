@@ -1,6 +1,6 @@
 import { devices, expect, newGuardedContext, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { SECTION_IDS } from '../lib/anchors'
+import { SECTION_IDS } from '../lib/navigation/anchors'
 import { offers } from '../locales/fr/offers'
 
 /**
@@ -12,7 +12,7 @@ import { offers } from '../locales/fr/offers'
  * sheet from its card, its content, closing, focus and the calls to action.
  */
 
-/** localStorage key the inline theme script reads (same contract as `lib/theme`, `e2e/theme.spec.ts`). */
+/** localStorage key the inline theme script reads (same contract as `lib/browser/theme`, `e2e/theme.spec.ts`). */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 const CARDS = [offers.create, offers.automate] as const

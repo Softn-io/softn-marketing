@@ -1,4 +1,4 @@
-import { interpolate } from '@/lib/interpolate'
+import { interpolate } from '@/lib/text/interpolate'
 import { ASSISTANT_NAME } from '@/locales/fr/chatbot'
 import { thisSite, type ThisSiteStepCopy } from '@/locales/fr/thisSite'
 

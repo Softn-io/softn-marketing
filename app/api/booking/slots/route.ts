@@ -1,4 +1,9 @@
-import { ASSISTANT_RATE_LIMIT_POLICY, checkRateLimit, trustedClientIp, type RateLimitFailure } from '@/lib/rateLimit'
+import {
+  ASSISTANT_RATE_LIMIT_POLICY,
+  checkRateLimit,
+  trustedClientIp,
+  type RateLimitFailure,
+} from '@/lib/security/rateLimit'
 import { bookingQueryWindow, findFreeSlots } from '@/lib/booking/availability'
 import { isSameOriginRequest } from '@/lib/http/guard'
 import { BOOKING_RULES } from '@/lib/booking/rules'

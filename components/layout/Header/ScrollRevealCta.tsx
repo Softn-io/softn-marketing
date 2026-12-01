@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { HERO_CTA_ID } from '@/lib/anchors'
+import { HERO_CTA_ID } from '@/lib/navigation/anchors'
 import styles from './styles/Header.module.css'
 
 type ScrollRevealCtaProps = {

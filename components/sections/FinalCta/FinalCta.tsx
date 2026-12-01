@@ -1,5 +1,5 @@
 import { BookingCta } from '@components/ui/BookingCta'
-import { SECTION_IDS } from '@/lib/anchors'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
 import { appel } from '@/locales/fr/hero'
 import styles from './styles/FinalCta.module.css'
 

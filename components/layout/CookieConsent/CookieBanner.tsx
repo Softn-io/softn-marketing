@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Button } from '@components/ui/Button'
 import { requestPreferencesPanel } from '@/lib/consent/preferencesPanelRequest'
-import { SITE_ROUTES } from '@/lib/routes'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { cookieBanner } from '@/locales/fr/legal'
 import styles from './styles/CookieConsent.module.css'
 

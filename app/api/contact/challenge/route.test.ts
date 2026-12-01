@@ -8,7 +8,7 @@ const rateLimitMock = vi.hoisted(() => ({ checkRateLimit: vi.fn(), trustedClient
 vi.mock('@/lib/contact/altcha', () => ({
   readContactAltcha: altchaMock.readContactAltcha,
 }))
-vi.mock('@/lib/rateLimit', () => rateLimitMock)
+vi.mock('@/lib/security/rateLimit', () => rateLimitMock)
 
 let errorSpy: MockInstance
 

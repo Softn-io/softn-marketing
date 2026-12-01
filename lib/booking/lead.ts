@@ -17,7 +17,7 @@
  * (`New`, `Spark Done`) are hers to set by hand and are never written here.
  */
 
-import type { BaserowFieldCheck, BaserowFields } from '@/lib/baserow'
+import type { BaserowFieldCheck, BaserowFields } from '@/lib/baserow/baserow'
 import { bookingManage } from '@/locales/fr/bookingManage'
 import type { BookingCancelReason } from '@/schemas/bookingManageLimits'
 import type { BookingSlot } from './availability'

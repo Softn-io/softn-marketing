@@ -1,4 +1,4 @@
-import { SITE_ROUTES } from '@/lib/routes'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { footer } from '@/locales/fr/footer'
 
 /** One entry of the footer navigation: the label a visitor reads and the route it opens. */

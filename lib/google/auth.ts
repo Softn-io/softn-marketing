@@ -16,7 +16,7 @@
  */
 
 import { z } from 'zod'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import { readGoogleErrorReason } from './errorReason'
 
 /** Security Token Service of Google Cloud, where the subject token is exchanged. */

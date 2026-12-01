@@ -1,4 +1,4 @@
-import { prefersReducedMotion } from '@/lib/motion'
+import { prefersReducedMotion } from '@/lib/browser/motion'
 
 /** Element ids of the one-page sections targeted by in-page links: stable French slugs of the section topics, shared by the header and the sections. */
 export const SECTION_IDS = {

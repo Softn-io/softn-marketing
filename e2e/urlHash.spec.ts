@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './support/test'
-import { HERO_CTA_ID, SECTION_IDS, type SectionId } from '../lib/anchors'
+import { HERO_CTA_ID, SECTION_IDS, type SectionId } from '../lib/navigation/anchors'
 import { chatbot } from '../locales/fr/chatbot'
 import { nav } from '../locales/fr/hero'
 

@@ -1,4 +1,4 @@
-import { checkRateLimit, trustedClientIp, type RateLimitFailure, type RateLimitPolicy } from '@/lib/rateLimit'
+import { checkRateLimit, trustedClientIp, type RateLimitFailure, type RateLimitPolicy } from '@/lib/security/rateLimit'
 import { isSameOriginRequest } from '@/lib/http/guard'
 import { readContactAltcha } from '@/lib/contact/altcha'
 import { CONTACT_CHALLENGE_RATE_LIMIT_MAX_REQUESTS, CONTACT_RATE_LIMIT_WINDOW_MS } from '@/schemas/contactLimits'

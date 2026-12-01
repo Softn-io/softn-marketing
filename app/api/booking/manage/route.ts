@@ -19,8 +19,13 @@
  */
 
 import { after } from 'next/server'
-import { ASSISTANT_RATE_LIMIT_POLICY, checkRateLimit, trustedClientIp, type RateLimitFailure } from '@/lib/rateLimit'
-import { updateBaserowRow, type BaserowFailure, type BaserowFields } from '@/lib/baserow'
+import {
+  ASSISTANT_RATE_LIMIT_POLICY,
+  checkRateLimit,
+  trustedClientIp,
+  type RateLimitFailure,
+} from '@/lib/security/rateLimit'
+import { updateBaserowRow, type BaserowFailure, type BaserowFields } from '@/lib/baserow/baserow'
 import {
   bookingDayRangeOfInstant,
   bookingQueryWindow,
@@ -47,7 +52,7 @@ import { emailSequenceOf } from '@/lib/booking/ics'
 import { bookingLeadCancellationFields, bookingLeadRescheduleFields } from '@/lib/booking/lead'
 import { readBookingLinkSecret, verifyBookingManageToken } from '@/lib/booking/manageToken'
 import { BOOKING_RULES, manageCancelVerdict, manageRescheduleVerdict } from '@/lib/booking/rules'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import { readSubjectToken } from '@/lib/google/auth'
 import {
   cancelBookingEvent,

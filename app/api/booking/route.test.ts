@@ -41,8 +41,8 @@ const afterMock = vi.hoisted(() => {
 })
 
 vi.mock('@/lib/google/calendar', () => calendarMock)
-vi.mock('@/lib/baserow', () => baserowMock)
-vi.mock('@/lib/rateLimit', () => rateLimitMock)
+vi.mock('@/lib/baserow/baserow', () => baserowMock)
+vi.mock('@/lib/security/rateLimit', () => rateLimitMock)
 vi.mock('@/lib/booking/emails', () => emailMock)
 vi.mock('next/server', () => ({ after: afterMock.schedule }))
 

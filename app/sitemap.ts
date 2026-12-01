@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next'
-import { SITE_ROUTES } from '@/lib/routes'
-import { SITE_URL } from '@/lib/site'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
+import { SITE_URL } from '@/lib/site/site'
 
 /**
  * Sitemap: the home page, the contact page and the three legal pages are the site's indexable

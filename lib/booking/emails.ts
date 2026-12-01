@@ -5,7 +5,7 @@
  * owner and built from the `owner` section of `locales/fr/bookingEmails.ts`.
  *
  * Google notifies nobody anymore (`sendUpdates=none`), so each of these moments sends its own
- * message through the Gmail API, from the Workspace alias of `lib/site.ts`. The first three carry
+ * message through the Gmail API, from the Workspace alias of `lib/site/site.ts`. The first three carry
  * the calendar file of the booking; the reminder carries none, the call being already in the
  * guest's calendar.
  *
@@ -18,14 +18,14 @@
  * event's own content to read instead.
  */
 
-import { BOOKING_OPEN_QUERY_KEY, SECTION_IDS } from '@/lib/anchors'
-import { baserowLeadRowUrl } from '@/lib/baserow'
-import { readEnv } from '@/lib/env'
+import { BOOKING_OPEN_QUERY_KEY, SECTION_IDS } from '@/lib/navigation/anchors'
+import { baserowLeadRowUrl } from '@/lib/baserow/baserow'
+import { readEnv } from '@/lib/env/env'
 import type { GoogleAuthStep } from '@/lib/google/auth'
 import { markBookingEmailFailed, storeBookingEmailSentAt, type BookingEmailKind } from '@/lib/google/calendar'
 import { sendGmailMessage } from '@/lib/google/gmail'
-import { interpolate } from '@/lib/interpolate'
-import { BOOKING_SENDER_EMAIL, BOOKING_SENDER_NAME, SITE_URL } from '@/lib/site'
+import { interpolate } from '@/lib/text/interpolate'
+import { BOOKING_SENDER_EMAIL, BOOKING_SENDER_NAME, SITE_URL } from '@/lib/site/site'
 import { bookingEmails } from '@/locales/fr/bookingEmails'
 import { bookingManage } from '@/locales/fr/bookingManage'
 import type { BookingCancelReason } from '@/schemas/bookingManageLimits'

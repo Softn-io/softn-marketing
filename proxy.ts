@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
-import { buildNonceContentSecurityPolicy, cspHashSourceOf } from './lib/securityHeaders'
-import { themeInitScript } from './lib/theme'
+import { buildNonceContentSecurityPolicy, cspHashSourceOf } from './lib/security/securityHeaders'
+import { themeInitScript } from './lib/browser/theme'
 
 /**
  * CSP source of the theme init script: the shared root layout renders it inline so `/` stays
@@ -34,7 +34,7 @@ export const proxy = (request: NextRequest): NextResponse => {
   }
 
   const nonce = Buffer.from(randomUUID()).toString('base64')
-  // Read directly rather than through `lib/env`, which parses the whole environment eagerly and
+  // Read directly rather than through `lib/env/env`, which parses the whole environment eagerly and
   // would make the proxy fail on an unrelated env error; `next.config.ts` does the same.
   const isDev = process.env.NODE_ENV === 'development'
   const contentSecurityPolicy = buildNonceContentSecurityPolicy({

@@ -3,7 +3,7 @@ import { Footer } from '@components/layout/Footer'
 import { MinimalHeader } from '@components/layout/MinimalHeader'
 import { LegalPage, cookiesContent } from '@components/sections/LegalPage'
 import { LEGAL_PAGE_ROBOTS } from '@/lib/legal/meta'
-import { SITE_ROUTES } from '@/lib/routes'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { metadataContent } from '@/locales/fr/metadata'
 
 const { cookies } = metadataContent.legal

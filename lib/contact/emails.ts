@@ -2,7 +2,7 @@
  * Contact emails sent by Softn.io: the notification Mel reads, and the automatic reply the visitor
  * receives.
  *
- * Both are sent through the Gmail API as the Workspace alias of `lib/site.ts`, and both are built
+ * Both are sent through the Gmail API as the Workspace alias of `lib/site/site.ts`, and both are built
  * from `locales/fr/contactEmails.ts` with named parameters: no sentence is composed here, and the
  * signature is the one `bookingEmails.signature` already carries. The plain-text part prints each
  * link as its label followed by the raw address, while the HTML part renders the same address behind
@@ -19,11 +19,11 @@
 
 import { EMAIL_LINK_COLOR } from '@/lib/email/emailColors'
 import { htmlBody, mimeMessage, type HtmlLink } from '@/lib/email/mime'
-import { readEnv } from '@/lib/env'
+import { readEnv } from '@/lib/env/env'
 import { sendGmailMessage, type GmailFailure } from '@/lib/google/gmail'
-import { interpolate } from '@/lib/interpolate'
-import { SITE_ROUTES } from '@/lib/routes'
-import { CONTACT_SENDER_EMAIL, SITE_URL } from '@/lib/site'
+import { interpolate } from '@/lib/text/interpolate'
+import { SITE_ROUTES } from '@/lib/navigation/routes'
+import { CONTACT_SENDER_EMAIL, SITE_URL } from '@/lib/site/site'
 import { bookingEmails } from '@/locales/fr/bookingEmails'
 import { contact } from '@/locales/fr/contact'
 import { contactEmails } from '@/locales/fr/contactEmails'
