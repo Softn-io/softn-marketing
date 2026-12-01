@@ -2220,6 +2220,153 @@ test.describe('header: contrast in both themes', () => {
   }
 })
 
+test.describe('header: interactive touch targets', () => {
+  /*
+   * Issue #139: every interactive element of the header measures at least 24×24 CSS px (the WCAG
+   * 2.5.8 minimum target size), at desktop and mobile widths, in both themes. The controls are
+   * enumerated from the DOM inside the header landmark, not from a hardcoded list; the membership
+   * assertions keep that enumeration from passing vacuously when a control goes missing. The skip
+   * link sits outside the landmark (a sibling of the <header> element) and is off-screen until it
+   * takes focus, so it is measured in its focused state only.
+   */
+  const MIN_TARGET = 24
+
+  type MeasuredControl = { name: string; kind: string; width: number; height: number }
+
+  /**
+   * Every rendered, operable control inside the header landmark, with its bounding box. A control is
+   * excluded — and its absence is asserted through the membership lists below — when it is not a
+   * real target at that moment:
+   * - inherited `visibility: hidden` (the header CTA while the hero CTA is on screen),
+   * - an `inert` subtree (the belt-and-braces flag of the same hidden wrapper),
+   * - no rendered box at all: inside a `display: none` subtree (the burger above lg, the CTA wrapper
+   *   below lg, the desktop nav below lg) computed styles keep their cascaded values, so an empty
+   *   `getClientRects()` is the reliable signal.
+   */
+  const measureHeaderControls = (page: Page): Promise<MeasuredControl[]> =>
+    page.evaluate(() => {
+      type Measured = { name: string; kind: string; width: number; height: number }
+      const container = document.querySelector('header')
+      if (container === null) throw new Error('header missing')
+      const controls = container.querySelectorAll<HTMLElement>(
+        'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
+      )
+      const measured: Measured[] = []
+      for (const control of controls) {
+        if (getComputedStyle(control).visibility === 'hidden') continue
+        if (control.closest('[inert]') !== null) continue
+        if (control.getClientRects().length === 0) continue
+        measured.push({
+          name: control.getAttribute('aria-label') ?? (control as HTMLElement).innerText.trim(),
+          kind: control.tagName.toLowerCase(),
+          width: control.getBoundingClientRect().width,
+          height: control.getBoundingClientRect().height,
+        })
+      }
+      return measured
+    })
+
+  /** Fails on the first control narrower or shorter than the target, naming it and its measured size. */
+  const expectTargetSize = (items: MeasuredControl[], context: string) => {
+    for (const item of items) {
+      expect(
+        item.width,
+        `${context}: ${item.kind} "${item.name}" is ${Math.round(item.width)}px wide, under the ${String(MIN_TARGET)}px target`,
+      ).toBeGreaterThanOrEqual(MIN_TARGET)
+      expect(
+        item.height,
+        `${context}: ${item.kind} "${item.name}" is ${Math.round(item.height)}px tall, under the ${String(MIN_TARGET)}px target`,
+      ).toBeGreaterThanOrEqual(MIN_TARGET)
+    }
+  }
+
+  /** The toggle announces the mode it switches to, so its name follows the current theme. */
+  const toggleNameFor = (scheme: 'dark' | 'light') =>
+    scheme === 'dark' ? nav.themeToggle.toLight : nav.themeToggle.toDark
+
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`desktop: every interactive header control is at least ${MIN_TARGET}×${MIN_TARGET} px at 1024 and 1280 (${scheme})`, async ({
+      page,
+    }) => {
+      await injectSections(page)
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.addInitScript((value) => localStorage.setItem('softn-theme', value), scheme)
+      const desktopControls = [LOGO, ...NAV_LINKS.map((link) => link.aria), toggleNameFor(scheme)]
+      for (const width of [1024, 1280]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto('/preview')
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+        // The self-hosted fonts swap after load and move every text block: measure the settled layout.
+        await page.evaluate(() => document.fonts.ready)
+        // Top of the page: the logo, the five nav links and the theme toggle — the burger is
+        // display:none above lg and the booking CTA is hidden while the hero CTA is on screen.
+        const atTop = await measureHeaderControls(page)
+        expect(
+          atTop.map((item) => item.name).sort(),
+          `header controls at the top at ${String(width)}px (${scheme})`,
+        ).toEqual(desktopControls.slice().sort())
+        expectTargetSize(atTop, `header top at ${String(width)}px (${scheme})`)
+        test.info().annotations.push({
+          type: 'measure',
+          description: `top ${String(width)}px (${scheme}): ${atTop
+            .map((item) => `"${item.name}" ${Math.round(item.width)}x${item.height}`)
+            .join(', ')}`,
+        })
+
+        // The skip link sits outside the landmark: focused, it must clear the target too.
+        await page.keyboard.press('Tab')
+        const skip = page.getByRole('link', { name: SKIP_LINK })
+        await expect(skip).toBeFocused()
+        const skipBox = await skip.boundingBox()
+        expect(skipBox?.width ?? 0, `focused skip link width at ${String(width)}px (${scheme})`).toBeGreaterThanOrEqual(
+          MIN_TARGET,
+        )
+        expect(
+          skipBox?.height ?? 0,
+          `focused skip link height at ${String(width)}px (${scheme})`,
+        ).toBeGreaterThanOrEqual(MIN_TARGET)
+
+        // Revealed: the booking CTA joins the row — the short label below xl, the long one above.
+        await revealHeaderCta(page)
+        const revealed = await measureHeaderControls(page)
+        expect(
+          revealed.map((item) => item.name).sort(),
+          `header controls with the CTA revealed at ${String(width)}px (${scheme})`,
+        ).toEqual([...desktopControls, width < 1280 ? CTA_SHORT : CTA_LONG].sort())
+        expectTargetSize(revealed, `header with the CTA revealed at ${String(width)}px (${scheme})`)
+        test.info().annotations.push({
+          type: 'measure',
+          description: `revealed ${String(width)}px (${scheme}): ${revealed
+            .map((item) => `"${item.name}" ${Math.round(item.width)}x${item.height}`)
+            .join(', ')}`,
+        })
+      }
+    })
+  }
+
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`mobile: logo, burger and theme toggle are at least ${MIN_TARGET}×${MIN_TARGET} px at 375 and 768 (${scheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.addInitScript((value) => localStorage.setItem('softn-theme', value), scheme)
+      for (const width of [375, 768]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto('/preview')
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+        await page.evaluate(() => document.fonts.ready)
+        // Below lg the navigation lives in the drawer (outside the header landmark) and the CTA
+        // wrapper is display:none: the visible interactive controls are logo, burger and toggle.
+        const items = await measureHeaderControls(page)
+        expect(items.map((item) => item.name).sort(), `header controls at ${String(width)}px (${scheme})`).toEqual(
+          [LOGO, BURGER, toggleNameFor(scheme)].sort(),
+        )
+        expectTargetSize(items, `header at ${String(width)}px (${scheme})`)
+      }
+    })
+  }
+})
+
 /**
  * Focus ring after close. The drawer and the offer sheet return focus to
  * the control that opened them, and the ring follows the interaction that closed: gone after a

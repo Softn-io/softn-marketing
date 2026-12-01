@@ -27,7 +27,17 @@
   transform: none;
 }
 
+/*
+ * Hit target: `inline-flex` makes the link one atomic box sized by its line height, one
+ * --softn-space-1 step of block padding takes that box past the 24px minimum, and the equal negative
+ * block margin cancels the padding in layout, so the row, the header height and the baseline are
+ * unaffected: only the painted and clickable area grows.
+ */
 .nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding-block: var(--softn-space-1);
+  margin-block: calc(-1 * var(--softn-space-1));
   color: var(--softn-color-tertiary);
   text-decoration: underline;
   text-decoration-color: transparent;
