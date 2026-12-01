@@ -101,4 +101,4 @@ export const CreateLeadInput = z.object({
 export type CreateLeadInput = z.infer<typeof CreateLeadInput>
 ```
 
-Environment variables are validated **once** in `lib/env.ts` (server-side Zod schema); the rest of the code imports `env`, never `process.env` directly.
+Environment variables are validated **once** in `lib/env/env.ts` (server-side Zod schema); the rest of the code imports `env`, never `process.env` directly.
