@@ -85,9 +85,10 @@ const eslintConfig = defineConfig([
       'no-restricted-syntax': [
         'error',
         {
-          selector: "MemberExpression[object.property.name='browser'][property.name='newPage']",
+          selector:
+            "MemberExpression[property.name='newPage']:matches([object.property.name='browser'], [object.callee.property.name='browser'], [object.expression.callee.property.name='browser'], [object.expression.property.name='browser'], [object.expression.name='browser'])",
           message:
-            "Use `newGuardedContext` from './support/test' instead: a page opened on a member-held browser (`engine.browser.newPage()`) belongs to a context without the Umami guard.",
+            "Use `newGuardedContext` from './support/test' instead: a page opened through a member (`engine.browser.newPage()`) or a call (`context.browser()?.newPage()`) belongs to a context without the Umami guard.",
         },
       ],
     },
