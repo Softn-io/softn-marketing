@@ -12,6 +12,7 @@ import {
   UMAMI_HOST_URL,
   UMAMI_ORIGIN,
   UMAMI_RECORDER_SRC,
+  UMAMI_REWRITES,
   UMAMI_TRACKER_SRC,
 } from '../lib/analytics/umamiRoutes'
 import { stubUmami, type UmamiHit } from './support/umamiStub'
@@ -33,10 +34,11 @@ import { stubUmami, type UmamiHit } from './support/umamiStub'
  *
  * Every test intercepts `/m/**` and `umami.softn.io/**` at the browser level and fulfils with a
  * stub (`e2e/support/umamiStub.ts`): no run, local or CI, ever reaches the real Umami instance, so
- * no statistics are polluted and no network is required. Server-side probes in the "narrowed
- * proxy" describe only ever request paths no rewrite matches, so the proxy itself is not exercised
- * towards the real instance. Rate-limited routes (no Upstash store under `next start`) are never
- * used.
+ * no statistics are polluted and no network is required. The narrow proxy surface is asserted on
+ * the rewrite list itself (`lib/analytics/umamiRoutes.ts`), the single source `next.config.ts`
+ * builds its rewrites from, because a probe could not reach the server: a guarded
+ * `APIRequestContext` refuses every `/m/*` target, and a page navigation is answered by the guard.
+ * Rate-limited routes (no Upstash store under `next start`) are never used.
  */
 
 declare global {
@@ -301,12 +303,30 @@ test.describe('Umami behind consent (issue #24)', () => {
   })
 
   test.describe('narrowed proxy (security-audit F2)', () => {
-    test('no Umami auth or admin route is served under /m/api', async ({ page }) => {
+    /**
+     * The proxy is exactly the five first-party sources `next.config.ts` turns into rewrites: every
+     * other `/m/*` path, Umami's auth and admin routes included, falls through to the site's own
+     * 404. Asserted on the shared list rather than with a request, because no guarded channel can
+     * see the server's answer (a guarded `APIRequestContext` refuses the target, a page navigation
+     * is answered by the guard).
+     */
+    test('no Umami auth or admin route is proxied under /m/api', () => {
+      expect(
+        UMAMI_REWRITES.map(({ source }) => source),
+        'the proxy must stay narrowed to its five sources',
+      ).toEqual([
+        UMAMI_TRACKER_SRC,
+        UMAMI_RECORDER_SRC,
+        `${UMAMI_API_PREFIX}/send`,
+        `${UMAMI_API_PREFIX}/record`,
+        `${UMAMI_API_PREFIX}/websites/:id/recorder`,
+      ])
+
       for (const path of [`${UMAMI_API_PREFIX}/auth/login`, `${UMAMI_API_PREFIX}/admin/users`]) {
-        const response = await page.request.get(path)
-        expect(response.status(), path).toBe(404)
-        // The answer is the site's own 404 document, never JSON proxied from the real instance.
-        expect(response.headers()['content-type'] ?? '', path).toContain('text/html')
+        expect(
+          UMAMI_REWRITES.some(({ source }) => source === path),
+          `${path} must not be proxied`,
+        ).toBe(false)
       }
     })
   })

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './support/test'
+import { expect, isUmamiRequest, test, type Page } from './support/test'
 import { stripUpgradeInsecureRequests } from './support/mobileEngines'
 import { stubUmami } from './support/umamiStub'
 import { footer } from '../locales/fr/footer'
@@ -40,12 +40,13 @@ test.use({ browserName: 'webkit' })
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', async (route) => {
+    // Umami requests go back to the shared context guard: `next start` rewrites an /m/* fetch to
+    // the Umami origin, so re-serving one here would leave the machine.
+    if (isUmamiRequest(route.request().url())) return route.fallback()
     const response = await route.fetch()
     await route.fulfill({ response, headers: stripUpgradeInsecureRequests(response.headers()) })
   })
-  // Registered after the catch-all, so it wins: the accepted banner loads Umami (issue #24), and
-  // these stubs keep the run — and the real instance — untouched. Never `route.fetch` an /m/*
-  // request: `next start` rewrites it to the Umami origin, and the fetch would leave the machine.
+  // Page-level stub of the Umami endpoints: page routes are checked before the context guard.
   await stubUmami(page)
 })
 

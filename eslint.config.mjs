@@ -25,15 +25,14 @@ const eslintConfig = defineConfig([
       'func-style': ['error', 'expression'],
     },
   },
-  // Playwright specs must import `test`, `expect` and the Playwright types from the
-  // shared `e2e/support/test` entry point, whose automatic `umamiGuard` fixture guards
-  // the test's own context; hand-made contexts go through `newGuardedContext` and engine
-  // contexts through `launchMobileEngine`, both of which install the same guard. A direct
-  // `@playwright/test` import, a raw `browser.newContext()` or a raw engine `launch()`
-  // skips the guard and can reach the real Umami origin through the `/m/*` rewrites. An
-  // `APIRequestContext` (the `request` fixture, `page.request`) is never routed and must
-  // not call `/m/*`. Support modules keep importing `@playwright/test` — they build the
-  // guarded `test` object.
+  // Playwright names its fixture callback `use`, which `react-hooks/rules-of-hooks` reads as a React hook; `e2e/` holds no React code.
+  {
+    files: ['e2e/**/*.ts'],
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
+    },
+  },
+  // Playwright specs go through `e2e/support/test`: see its header for the guard and the entry points.
   {
     files: ['e2e/**/*.spec.ts'],
     rules: {
@@ -54,12 +53,41 @@ const eslintConfig = defineConfig([
         {
           property: 'newContext',
           message:
-            "Use `newGuardedContext` from './support/test' instead: it creates the context with the Umami guard installed.",
+            "Use `newGuardedContext` from './support/test' for a browser context, or the guarded `request` fixture for API calls: a hand-made context and a raw `APIRequestContext` both skip the Umami guard.",
+        },
+        {
+          property: 'newPage',
+          object: 'browser',
+          message:
+            "Use `newGuardedContext` from './support/test' and open the page from that context (or use the `page` fixture): the context behind `browser.newPage()` carries no Umami guard.",
         },
         {
           property: 'launch',
           message:
             "Use `launchMobileEngine` from './support/mobileEngines' instead: it launches the engine with the Umami guard installed.",
+        },
+        {
+          property: 'launchPersistentContext',
+          message:
+            "Launch through the guarded `test` of './support/test' instead: the context behind `launchPersistentContext` carries no Umami guard.",
+        },
+        {
+          property: 'connect',
+          message:
+            "Connect through the guarded `test` of './support/test' instead: the contexts of a connected browser carry no Umami guard.",
+        },
+        {
+          property: 'connectOverCDP',
+          message:
+            "Connect through the guarded `test` of './support/test' instead: the contexts of a connected browser carry no Umami guard.",
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[object.property.name='browser'][property.name='newPage']",
+          message:
+            "Use `newGuardedContext` from './support/test' instead: a page opened on a member-held browser (`engine.browser.newPage()`) belongs to a context without the Umami guard.",
         },
       ],
     },
