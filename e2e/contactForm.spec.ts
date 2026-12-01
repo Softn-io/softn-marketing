@@ -28,7 +28,7 @@
  */
 
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type Page, type Route } from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { create, deriveHmacKeySecret } from 'altcha-lib/frameworks/nextjs'
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2'

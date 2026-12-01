@@ -20,7 +20,7 @@
  *   `--softn-font-letter-spacing-display-xl` values; each is resolved through the engine from a
  *   package token, so the moved values are a token audit too (role contract 4a-1).
  */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { nav } from '../locales/fr/hero'
 

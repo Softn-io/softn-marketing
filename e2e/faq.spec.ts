@@ -21,7 +21,7 @@
  * Copy comes from `locales/fr/faq.ts` / `locales/fr/hero.ts`, never hardcoded.
  */
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { SECTION_IDS } from '../lib/anchors'
 import { faq } from '../locales/fr/faq'
 import { nav } from '../locales/fr/hero'

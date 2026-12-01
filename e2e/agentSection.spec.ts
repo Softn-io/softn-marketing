@@ -25,7 +25,7 @@
  *   `node_modules/@softnio-labs/tokens/`, version 0.3.1).
  */
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { SECTION_IDS } from '../lib/anchors'
 import { SITE_ROUTES } from '../lib/routes'

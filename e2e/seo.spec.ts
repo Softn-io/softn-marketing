@@ -4,7 +4,7 @@
  * Cheap and stable on purpose: static answers only. robots.txt and sitemap.xml are read with the
  * API-less `request` fixture, the home page just checks its JSON-LD, its single h1 and canonical.
  */
-import { expect, test } from '@playwright/test'
+import { expect, test } from './support/test'
 import { metadataContent } from '../locales/fr/metadata'
 
 const SITE_URL = 'https://softn.io'

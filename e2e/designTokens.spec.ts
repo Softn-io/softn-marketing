@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, newGuardedContext, test } from './support/test'
 import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
 
 /**
@@ -388,7 +388,7 @@ const auditInPage = ({
 
 for (const theme of ['dark', 'light'] as const) {
   test(`computed styles match @softnio-labs/tokens values (${theme})`, async ({ browser }, testInfo) => {
-    const ctx = await browser.newContext({
+    const ctx = await newGuardedContext(browser, {
       viewport: { width: 1280, height: 800 },
       colorScheme: theme,
     })

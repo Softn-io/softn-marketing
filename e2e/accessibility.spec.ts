@@ -60,7 +60,7 @@
  * the WCAG 2.1 A/AA tags fails the test and must be fixed in application code, not silenced here.
  */
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { awaitConsentUiSettled } from './support/consent'
 import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
 import { hero, nav } from '../locales/fr/hero'

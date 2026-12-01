@@ -1,4 +1,4 @@
-import { expect, test, type APIResponse, type Page } from '@playwright/test'
+import { expect, newGuardedContext, test, type APIResponse, type Page } from './support/test'
 import { cspHashSourceOf } from '../lib/securityHeaders'
 import { themeInitScript } from '../lib/theme'
 
@@ -282,7 +282,7 @@ test.describe('script-src-attr none and the per-request nonce policy', () => {
   }) => {
     for (const path of ['/', ...NONCE_PATHS]) {
       // Explicit choice: the stored value is read by the theme script in the head.
-      const stored = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1280, height: 800 } })
+      const stored = await newGuardedContext(browser, { colorScheme: 'dark', viewport: { width: 1280, height: 800 } })
       const storedPage = await stored.newPage()
       await storedPage.addInitScript((key) => localStorage.setItem(key, 'light'), 'softn-theme')
       await storedPage.addInitScript(() => {
@@ -302,7 +302,7 @@ test.describe('script-src-attr none and the per-request nonce policy', () => {
       await stored.close()
 
       // System preference: no stored choice, no `data-theme`, the CSS follows the media query.
-      const system = await browser.newContext({ colorScheme: 'light', viewport: { width: 1280, height: 800 } })
+      const system = await newGuardedContext(browser, { colorScheme: 'light', viewport: { width: 1280, height: 800 } })
       const systemPage = await system.newPage()
       await systemPage.goto(path)
       await expect(systemPage.locator('html')).not.toHaveAttribute('data-theme')

@@ -20,7 +20,7 @@
  * set the suite saves one screenshot of the section per reference width and theme for the QA report
  * folder.
  */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, newGuardedContext, test, type Page } from './support/test'
 import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
 import { appel } from '../locales/fr/hero'
 import { chatbot } from '../locales/fr/chatbot'
@@ -108,7 +108,10 @@ test.describe('final CTA section (#appel)', () => {
   })
 
   test('the section call to action works without JavaScript as a plain #assistant link', async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: HEIGHT } })
+    const context = await newGuardedContext(browser, {
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: HEIGHT },
+    })
     const page = await context.newPage()
     await page.goto('/preview')
     await sectionCta(page).click()
@@ -220,7 +223,10 @@ test.describe('final CTA section (#appel)', () => {
 
   test('body and button text contrast in both themes', async ({ browser }) => {
     for (const theme of ['dark', 'light'] as const) {
-      const context = await browser.newContext({ colorScheme: theme, viewport: { width: 1280, height: HEIGHT } })
+      const context = await newGuardedContext(browser, {
+        colorScheme: theme,
+        viewport: { width: 1280, height: HEIGHT },
+      })
       const page = await context.newPage()
       await page.goto('/preview')
       await page.evaluate(() => document.fonts.ready)

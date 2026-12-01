@@ -1,5 +1,14 @@
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, webkit, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import {
+  expect,
+  newGuardedContext,
+  test,
+  webkit,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { HERO_CTA_ID, type SectionId } from '../lib/anchors'
 import { interpolate } from '../lib/interpolate'
@@ -826,7 +835,7 @@ test.describe('header: CTA without JavaScript', () => {
    * separate tests so one run exposes every aspect at once.
    */
   const atDesktopWidth = async (browser: Browser, width: number, label: string, exact: boolean) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width, height: 800 } })
+    const context = await newGuardedContext(browser, { javaScriptEnabled: false, viewport: { width, height: 800 } })
     const page = await context.newPage()
     await page.goto('/preview')
     // The wrapper itself: nothing runs to flip `data-state`, so the CSS override carries the whole
@@ -910,7 +919,10 @@ test.describe('header: CTA without JavaScript', () => {
   })
 
   test('the shown CTA is operable: not inert, focusable, and the plain anchor navigates', async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } })
+    const context = await newGuardedContext(browser, {
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: 800 },
+    })
     const page = await context.newPage()
     await page.goto('/preview')
     const cta = page.locator("header [data-state] a[href='#assistant']")
@@ -940,7 +952,10 @@ test.describe('header: CTA without JavaScript', () => {
   test('the shown CTA is in the accessibility tree (renderer AX snapshot over CDP, axe cannot run without JS)', async ({
     browser,
   }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } })
+    const context = await newGuardedContext(browser, {
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: 800 },
+    })
     const page = await context.newPage()
     await page.goto('/preview')
     const session = await context.newCDPSession(page)
@@ -964,7 +979,7 @@ test.describe('header: CTA without JavaScript', () => {
    * that only shows up in the combination is caught here).
    */
   test('is shown and operable with reduced motion emulated as well', async ({ browser }) => {
-    const context = await browser.newContext({
+    const context = await newGuardedContext(browser, {
       javaScriptEnabled: false,
       reducedMotion: 'reduce',
       viewport: { width: 1280, height: 800 },
@@ -990,7 +1005,10 @@ test.describe('header: CTA without JavaScript', () => {
   })
 
   test('is out of the mobile header below lg, with no horizontal overflow', async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 375, height: 800 } })
+    const context = await newGuardedContext(browser, {
+      javaScriptEnabled: false,
+      viewport: { width: 375, height: 800 },
+    })
     const page = await context.newPage()
     await page.goto('/preview')
     // The breakpoint utilities keep deciding: no CTA box in the mobile header at all.
@@ -1622,7 +1640,7 @@ test.describe('header: drawer top row matches the header', () => {
     scheme: 'dark' | 'light',
     options: DrawerOptions = {},
   ): Promise<{ context: BrowserContext; page: Page; touch: Touch }> => {
-    const context = await browser.newContext({
+    const context = await newGuardedContext(browser, {
       viewport: options.viewport ?? { width: 375, height: 800 },
       hasTouch: true,
       isMobile: true,

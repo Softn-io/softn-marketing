@@ -44,7 +44,7 @@
  * every test: no test can write a live record.
  */
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { FOOTER_LINKS } from '../lib/footerLinks'
 import { SITE_URL } from '../lib/site'
