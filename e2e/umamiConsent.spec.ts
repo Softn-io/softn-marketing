@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { agent } from '../locales/fr/agent'
 import { bookingManage } from '../locales/fr/bookingManage'
 import { footer } from '../locales/fr/footer'

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { nav } from '../locales/fr/hero'
 import { offers } from '../locales/fr/offers'
 

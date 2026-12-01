@@ -21,7 +21,7 @@
  * The suite runs against the production server the Playwright config builds and starts with
  * `ENABLE_PREVIEW_ROUTE=true` (see `playwright.config.ts`); the section renders on `/preview`.
  */
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './support/test'
 import { SECTION_IDS } from '../lib/anchors'
 import { method } from '../locales/fr/method'
 

@@ -7,6 +7,7 @@ import {
   type CDPSession,
   type Page,
 } from '@playwright/test'
+import { guardUmami, isUmamiRequest } from './test'
 
 /**
  * Scaffolding shared by the specs that drive a real mobile engine: the engine × device matrix,
@@ -57,7 +58,9 @@ export const stripUpgradeInsecureRequests = (headers: Record<string, string>): R
 /**
  * Launches an engine with real device emulation. The caller adds its own routing needs on the
  * returned context: the CSP strip where the engine's `MOBILE_ENGINES` entry asks for it
- * (`stripUpgradeInsecureRequestsOnContext`), or a bespoke request route.
+ * (`stripUpgradeInsecureRequestsOnContext`), or a bespoke request route. The Umami guard of
+ * `e2e/support/test.ts` is always installed, so a hand-made context is guarded like any fixture
+ * context.
  */
 export const launchMobileEngine = async (
   engine: MobileEngineType,
@@ -65,6 +68,7 @@ export const launchMobileEngine = async (
 ): Promise<{ browser: Browser; context: BrowserContext }> => {
   const browser = await engine.launch()
   const context = await browser.newContext({ ...device })
+  await guardUmami(context)
   return { browser, context }
 }
 
@@ -72,6 +76,8 @@ export const launchMobileEngine = async (
  * Registers the CSP `upgrade-insecure-requests` strip on the context when the engine's
  * `MOBILE_ENGINES` entry asks for it (`stripsUpgradeInsecureRequests`): every response is re-served
  * with `stripUpgradeInsecureRequests` applied. No route is registered on the other engines.
+ *
+ * Umami requests are not re-served: they fall back to the shared guard (see `isUmamiRequest`).
  */
 export const stripUpgradeInsecureRequestsOnContext = async (
   context: BrowserContext,
@@ -80,6 +86,7 @@ export const stripUpgradeInsecureRequestsOnContext = async (
   const entry = MOBILE_ENGINES.find((candidate) => candidate.engine === engine)
   if (!entry?.stripsUpgradeInsecureRequests) return
   await context.route('**/*', async (route) => {
+    if (isUmamiRequest(route.request().url())) return route.fallback()
     const response = await route.fetch()
     await route.fulfill({ response, headers: stripUpgradeInsecureRequests(response.headers()) })
   })

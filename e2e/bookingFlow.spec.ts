@@ -43,7 +43,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route } from './support/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import { seedStoredConsent } from './support/consent'
 import { SECTION_IDS } from '../lib/anchors'

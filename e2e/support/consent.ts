@@ -14,7 +14,10 @@ export const CONSENT_STORAGE_KEY = 'softn-consent'
 /**
  * Seeds a valid stored consent record (a refusal by default) before any page script runs: the
  * banner never mounts, so the page behind it is exercised exactly as a returning visitor sees it.
- * Pass the page (or context) before navigation; the record is dated now, so it stays valid.
+ * Pass the page (or context) before navigation; the record is dated now, so it stays valid. Even
+ * an audience record is safe for the page's browser context: the guard of `e2e/support/test.ts`
+ * serves its Umami requests with an inert body. It covers nothing else — an `APIRequestContext`
+ * (`request`, `page.request`) is never routed and must not call the `/m/*` proxy.
  */
 export const seedStoredConsent = (page: Page, audience: boolean = false): void => {
   page.addInitScript(

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 
 const STORAGE_KEY = 'softn-theme'
 const TO_LIGHT = 'Passer au mode clair'

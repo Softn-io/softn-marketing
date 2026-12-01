@@ -8,7 +8,7 @@
  * the gate helper's own contract, covered by the unit tests of `lib/preview.test.ts`; this suite
  * always runs the server with the flag on (see `playwright.config.ts`).
  */
-import { expect, test } from '@playwright/test'
+import { expect, test } from './support/test'
 import { metadataContent } from '../locales/fr/metadata'
 
 test.describe('preview: metadata', () => {

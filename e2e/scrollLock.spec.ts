@@ -1,4 +1,4 @@
-import { chromium, expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { chromium, expect, isUmamiRequest, test, type BrowserContext, type Locator, type Page } from './support/test'
 import { nav } from '../locales/fr/hero'
 import { offers } from '../locales/fr/offers'
 import {
@@ -195,8 +195,10 @@ for (const layer of ['drawer', 'sheet'] as const) {
       const delayedChunks: string[] = []
       // Holds back every response whose body is a lazy chunk (bodies inspected against the lazy
       // markers, so the cold path stays deterministic whatever the hashed names are) and strips
-      // the CSP upgrade directive where the engine's entry asks for it.
+      // the CSP upgrade directive where the engine's entry asks for it. Umami requests fall back
+      // to the shared guard (see `isUmamiRequest`).
       await context.route('**/*', async (route) => {
+        if (isUmamiRequest(route.request().url())) return route.fallback()
         const response = await route.fetch()
         const rawHeaders = response.headers()
         const headers = stripsUpgradeInsecureRequests ? stripUpgradeInsecureRequests(rawHeaders) : rawHeaders

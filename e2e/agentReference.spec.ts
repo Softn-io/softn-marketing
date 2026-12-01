@@ -19,7 +19,7 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { SECTION_IDS } from '../lib/anchors'
 
 const DESIGN_DIR = process.env.DESIGN_DIR ?? resolve(process.cwd(), 'docs/design/project')

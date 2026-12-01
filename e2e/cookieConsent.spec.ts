@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { footer } from '../locales/fr/footer'

@@ -32,7 +32,7 @@
  * in the environment of the command; a value set there still wins. It is never written to any
  * `.env*` file.
  */
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, newGuardedContext, test, type Locator, type Page } from './support/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import { bookingManageToken, verifyBookingManageToken } from '../lib/booking/manageToken'
 import { bookingManage } from '../locales/fr/bookingManage'
@@ -204,7 +204,7 @@ test.describe('rendez-vous page: accessibility (WCAG 2.1 AA)', () => {
 
   for (const theme of ['dark', 'light'] as const) {
     test(`axe finds no WCAG 2.1 A/AA violation on the reachable states (${theme})`, async ({ browser }) => {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme })
+      const ctx = await newGuardedContext(browser, { viewport: { width: 1280, height: 800 }, colorScheme: theme })
       const page = await ctx.newPage()
       await page.emulateMedia({ colorScheme: theme })
 
@@ -264,7 +264,7 @@ test.describe('rendez-vous page: accessibility (WCAG 2.1 AA)', () => {
     }
 
     const measureEyebrowContrast = async (mode: 'dark' | 'light-explicit' | 'light-system'): Promise<Measure> => {
-      const ctx = await browser.newContext({
+      const ctx = await newGuardedContext(browser, {
         viewport: { width: 1280, height: 800 },
         colorScheme: mode === 'light-system' ? 'light' : 'dark',
       })
@@ -447,7 +447,7 @@ test.describe('rendez-vous page: keyboard', () => {
   test('Tab reaches every control in DOM order with a visible ring, Enter toggles the theme and follows the retry', async ({
     browser,
   }) => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })
+    const ctx = await newGuardedContext(browser, { viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })
     const page = await ctx.newPage()
     const token = tokenFor()
     await page.goto(`/rendez-vous/${token}`)
@@ -725,7 +725,7 @@ test.describe('rendez-vous page: design tokens (4a-1)', () => {
 
   for (const theme of ['dark', 'light'] as const) {
     test(`computed styles of the manage page match @softnio-labs/tokens values (${theme})`, async ({ browser }) => {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme })
+      const ctx = await newGuardedContext(browser, { viewport: { width: 1280, height: 800 }, colorScheme: theme })
       const page: Page = await ctx.newPage()
 
       // The unavailable state carries every chrome element plus the retry control.
@@ -753,7 +753,7 @@ test.describe('rendez-vous page: design tokens (4a-1)', () => {
 
   test('the reading column and the footer keep the design rhythm at 375, 768 and 1280 px', async ({ browser }) => {
     for (const width of [375, 768, 1280]) {
-      const ctx = await browser.newContext({ viewport: { width, height: 800 } })
+      const ctx = await newGuardedContext(browser, { viewport: { width, height: 800 } })
       const page = await ctx.newPage()
       await page.goto('/rendez-vous/not-a-signed-token')
       await expect(page.getByRole('main')).toBeVisible()
@@ -1194,7 +1194,7 @@ test.describe('rendez-vous page: the shared slot chooser, stylesheet-level (issu
       test(`the chooser stylesheet computes the manage styles Mel validated at ${width} px (${theme})`, async ({
         browser,
       }) => {
-        const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme })
+        const ctx = await newGuardedContext(browser, { viewport: { width, height: 800 }, colorScheme: theme })
         const page: Page = await ctx.newPage()
         await page.emulateMedia({ colorScheme: theme })
 
@@ -1217,7 +1217,7 @@ test.describe('rendez-vous page: the shared slot chooser, stylesheet-level (issu
       test(`a keyboard-focused day card keeps its focus ring inside the row at ${width} px (${theme})`, async ({
         browser,
       }) => {
-        const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme })
+        const ctx = await newGuardedContext(browser, { viewport: { width, height: 800 }, colorScheme: theme })
         const page: Page = await ctx.newPage()
         await page.emulateMedia({ colorScheme: theme })
 
@@ -1265,7 +1265,7 @@ test.describe('rendez-vous page: the shared slot chooser, stylesheet-level (issu
     }
 
     test(`axe finds no WCAG 2.1 A/AA violation on the chooser probes (${theme})`, async ({ browser }) => {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme })
+      const ctx = await newGuardedContext(browser, { viewport: { width: 1280, height: 800 }, colorScheme: theme })
       const page: Page = await ctx.newPage()
       await page.emulateMedia({ colorScheme: theme })
 

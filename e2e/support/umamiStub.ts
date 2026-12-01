@@ -20,11 +20,16 @@ export type StubUmamiOptions = {
 const INERT_BODY = '/* Playwright stub: the real Umami scripts are never fetched in tests */'
 
 /**
- * Stubs the Umami endpoints for one page (issue #24). Installed before any navigation, it fulfils
+ * Stubs the Umami endpoints for one page. Installed before any navigation, it fulfils
  * every `/m/*` proxy request and every request to the real Umami origin, so a suite that grants
  * the audience consent — banner accept, stored record — never loads the real tracker, never
  * records a replay and never sends a pageview to the production dashboard. It returns the list of
  * intercepted hits, so a spec can assert on what was (or was never) requested.
+ *
+ * The suite's browser contexts are guarded against the real origin by `e2e/support/test.ts` (the
+ * fixture context through its automatic fixture, hand-made ones through `newGuardedContext`;
+ * page routes still take precedence over the context-level guard); the stub remains for recording
+ * the hits its own spec asserts on.
  *
  * Never `route.fetch` an `/m/*` request instead: `next start` rewrites it to the Umami origin, so
  * the fetch would leave the machine and hit the real instance.

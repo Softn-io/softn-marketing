@@ -1,4 +1,4 @@
-import { devices, expect, test, type Locator, type Page } from '@playwright/test'
+import { devices, expect, newGuardedContext, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { SECTION_IDS } from '../lib/anchors'
 import { offers } from '../locales/fr/offers'
@@ -283,7 +283,7 @@ test.describe('offers: pointer tilt', () => {
    * on the real engine: the media gate in the stylesheet is then genuinely closed.
    */
   test('non-hover, coarse pointers never tilt the card', async ({ browser }) => {
-    const context = await browser.newContext({ ...devices['Pixel 5'] })
+    const context = await newGuardedContext(browser, { ...devices['Pixel 5'] })
     const page = await context.newPage()
     // The fixture-page seed in `beforeEach` does not reach this hand-made context.
     seedStoredConsent(page)

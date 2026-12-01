@@ -15,7 +15,7 @@
  *
  * Expected copy is imported from `locales/fr/`, never hardcoded (QA rule).
  */
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, newGuardedContext, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
 import { ASSISTANT_INTENTS, ASSISTANT_INTENT_EVENT } from '../lib/assistant/intent'
@@ -491,7 +491,10 @@ test.describe('hero: reduced motion', () => {
 
 test.describe('hero: without JavaScript', () => {
   test('content is readable and CTAs stay plain anchors', async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } })
+    const context = await newGuardedContext(browser, {
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: 800 },
+    })
     const page = await context.newPage()
     await page.goto('/preview')
     // The entrance animations are pure CSS with no base `opacity: 0`: the markup is complete server-side.

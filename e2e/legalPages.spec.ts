@@ -26,7 +26,7 @@
  * answer 503 when called server-side; this spec never calls one.
  */
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 import { awaitConsentUiSettled, seedStoredConsent } from './support/consent'
 import { FOOTER_LINKS } from '../lib/footerLinks'
 import { SITE_ROUTES } from '../lib/routes'

@@ -21,7 +21,7 @@
  *   focuses (the picked day card) stays inside the viewport — the focus must never land off-screen
  *   (WCAG 2.4.7).
  */
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
 import { SECTION_IDS } from '../lib/anchors'
 import { findFreeSlots, type BookingSlot } from '../lib/booking/availability'
