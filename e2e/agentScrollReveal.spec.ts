@@ -217,8 +217,8 @@ test.describe('assistant section: scroll reveal (issue #157)', () => {
    * choice first, so the suite exercises the page exactly as a returning visitor sees it, banner
    * out of the way. The banner itself is covered by `cookieConsent.spec.ts`.
    */
-  test.beforeEach(({ page }) => {
-    seedStoredConsent(page)
+  test.beforeEach(async ({ page }) => {
+    await seedStoredConsent(page)
   })
 
   for (const viewport of VIEWPORTS) {

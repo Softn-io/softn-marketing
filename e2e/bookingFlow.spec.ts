@@ -379,8 +379,8 @@ const tabUntilFocused = async (page: Page, target: Locator, maxPresses = 16): Pr
  * suite exercises the booking flow as a returning visitor sees it; the banner itself is covered by
  * `cookieConsent.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 test.describe('booking flow: opening', () => {

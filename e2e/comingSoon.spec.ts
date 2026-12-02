@@ -1096,8 +1096,8 @@ test.describe('coming-soon: axe (WCAG 2.1 AA)', () => {
 test.describe('coming-soon: axe on the success state (WCAG 2.1 AA)', () => {
   // The banner is not the subject here (the audit targets the success state), so a stored choice
   // keeps it out of the audit entirely (issue #23, Mel's decision).
-  test.beforeEach(({ page }) => {
-    seedStoredConsent(page)
+  test.beforeEach(async ({ page }) => {
+    await seedStoredConsent(page)
   })
 
   /*

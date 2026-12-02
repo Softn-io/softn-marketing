@@ -242,8 +242,8 @@ const PACKAGE_FONT_WEIGHTS = [400, 500, 600, 700, 800]
  * exactly as a returning visitor sees it, banner out of the way. The banner itself is covered by
  * `cookieConsent.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 test.describe('agent shell: rendering and order', () => {

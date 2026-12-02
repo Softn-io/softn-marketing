@@ -29,8 +29,8 @@ import {
  * the drawer and sheet controls at mobile widths. Every test here seeds a valid stored choice
  * first; the banner itself is covered by `cookieConsent.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 // Expected copy comes from the locale source, never hardcoded (QA rule for this suite).

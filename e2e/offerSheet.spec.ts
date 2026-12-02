@@ -147,8 +147,8 @@ const waitSheetSettled = (dialog: Locator): Promise<void> =>
  * first, so the suite exercises the page exactly as a returning visitor sees it, banner out of the
  * way. The banner itself is covered by `cookieConsent.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 test.describe('offer sheet: opening and content', () => {
