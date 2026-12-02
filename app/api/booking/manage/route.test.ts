@@ -20,6 +20,7 @@ const baserowMock = vi.hoisted(() => ({ updateBaserowRow: vi.fn() }))
 const rateLimitMock = vi.hoisted(() => ({
   checkRateLimit: vi.fn(),
   trustedClientIp: vi.fn(),
+  BOOKING_RATE_LIMIT_POLICY: { keyPrefix: 'booking:rl:', windowMs: 60_000, maxRequests: 10 },
   ASSISTANT_RATE_LIMIT_POLICY: { keyPrefix: 'assistant:rl:', windowMs: 60_000, maxRequests: 10 },
 }))
 
@@ -29,6 +30,9 @@ const emailMock = vi.hoisted(() => ({
   sendBookingOwnerRescheduleEmail: vi.fn(),
   sendBookingOwnerCancellationEmail: vi.fn(),
 }))
+
+/** The shared re-check, mocked so one test can drive its `slot-unreadable` outcome. */
+const slotsMock = vi.hoisted(() => ({ recheckSlot: vi.fn() }))
 
 /**
  * `after` of `next/server`, which needs a request scope the unit test does not have: the callback is
@@ -45,11 +49,22 @@ const afterMock = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/lib/google/calendar', () => calendarMock)
+vi.mock('@/lib/google/busy', () => calendarMock)
+vi.mock('@/lib/google/events', () => calendarMock)
+vi.mock('@/lib/google/marks', () => calendarMock)
 vi.mock('@/lib/baserow/baserow', () => baserowMock)
 vi.mock('@/lib/security/rateLimit', () => rateLimitMock)
 vi.mock('@/lib/booking/emails', () => emailMock)
+vi.mock('@/lib/booking/ownerEmails', () => emailMock)
 vi.mock('next/server', () => ({ after: afterMock.schedule }))
+
+// The re-check stays the real one by default; a test overrides it once with `mockImplementationOnce`
+// and the delegation below takes over again for the next call.
+vi.mock('@/lib/booking/slots', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/booking/slots')>()
+  slotsMock.recheckSlot.mockImplementation(actual.recheckSlot)
+  return { ...actual, recheckSlot: slotsMock.recheckSlot }
+})
 
 const SECRET = 's'.repeat(48)
 const EVENT_ID = 'softnabc0123456789abcdefghijkl'
@@ -180,6 +195,12 @@ describe('POST /api/booking/manage guards', () => {
     expect(response.status).toBe(429)
     expect(await response.json()).toEqual({ error: 'rate-limited' })
     expect(calendarMock.readBookingEvent).not.toHaveBeenCalled()
+  })
+
+  it('counts the request in the booking bucket, never in the assistant one', async () => {
+    await POST(request({ action: 'cancel', token: tokenFor() }))
+
+    expect(rateLimitMock.checkRateLimit).toHaveBeenCalledWith('test-client', rateLimitMock.BOOKING_RATE_LIMIT_POLICY)
   })
 
   it('fails closed when the shared rate-limit store is unavailable', async () => {
@@ -456,6 +477,20 @@ describe('POST /api/booking/manage reschedule', () => {
     expect(afterMock.callbacks).toHaveLength(0)
   })
 
+  it("answers an unreadable slot day as the client's own invalid input, without a write", async () => {
+    // The re-check reports `slot-unreadable` when the day cannot be read: nothing reached the
+    // calendar, so the answer is a 400 invalid, with no calendar line in the log.
+    slotsMock.recheckSlot.mockImplementationOnce(async () => ({ ok: false, error: 'slot-unreadable' as const }))
+
+    const response = await POST(request({ action: 'reschedule', token: tokenFor(), slot: newSlot.start }))
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid' })
+    expect(calendarMock.rescheduleBookingEvent).not.toHaveBeenCalled()
+    expect(baserowMock.updateBaserowRow).not.toHaveBeenCalled()
+    expect(errorSpy).not.toHaveBeenCalled()
+  })
+
   it('refuses a slot that is not one the rules offer, without writing', async () => {
     const offGrid = new Date(Date.parse(newSlot.start) + 7 * 60_000).toISOString()
 
@@ -522,7 +557,8 @@ describe('POST /api/booking/manage reschedule', () => {
     expect(response.status).toBe(200)
     expect(calendarMock.rescheduleBookingEvent).toHaveBeenCalledTimes(1)
     expect(baserowMock.updateBaserowRow).not.toHaveBeenCalled()
-    expect(errorSpy).toHaveBeenCalledWith('[booking] manage: lead not updated: baserow not-configured')
+    // The event has no row to update, which is not an environment problem: the code says so.
+    expect(errorSpy).toHaveBeenCalledWith('[booking] manage: lead not updated: baserow missing-row')
   })
 
   it('refuses a started call and an already cancelled one', async () => {

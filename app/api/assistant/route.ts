@@ -1,13 +1,11 @@
 import { buildAssistantSystemPrompt } from '@/lib/assistant/systemPrompt'
-import { requestChatCompletion, type MistralFailure } from '@/lib/assistant/mistral'
+import { requestChatCompletion } from '@/lib/assistant/mistral'
 import { getOkfBundle } from '@/lib/assistant/okf'
 import { resolveAssistantAnswer } from '@/lib/assistant/answer'
-import {
-  ASSISTANT_RATE_LIMIT_POLICY,
-  checkRateLimit,
-  trustedClientIp,
-  type RateLimitFailure,
-} from '@/lib/security/rateLimit'
+import { failureDetail } from '@/lib/http/errors'
+import { guardJsonRequest, readJsonBody } from '@/lib/http/guard'
+import { errorJson, noStoreJson } from '@/lib/http/response'
+import { ASSISTANT_RATE_LIMIT_POLICY } from '@/lib/security/rateLimit'
 import { AssistantRequestSchema, type AssistantErrorCode } from '@/schemas/assistant'
 
 /** Route Handlers that read the bundle from disk must run on the Node.js runtime. */
@@ -20,22 +18,6 @@ export const runtime = 'nodejs'
  */
 export const maxDuration = 30
 
-const json = (body: unknown, status: number): Response =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
-
-const errorResponse = (error: AssistantErrorCode, status: number): Response => json({ error }, status)
-
-/** Diagnostic detail of a model failure: the code, plus the upstream status when a response answered. */
-const mistralFailureDetail = (failure: MistralFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
-
-/** Diagnostic detail of a rate-limit store failure: the code, plus the store status when one answered. */
-const rateLimitFailureDetail = (failure: RateLimitFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
-
 /**
  * Writes the single diagnostic line of a 503.
  *
@@ -47,16 +29,8 @@ const logUnavailable = (detail: string): void => {
   console.error(`[assistant] unavailable: ${detail}`)
 }
 
-const isSameOrigin = (request: Request): boolean => {
-  const expectedOrigin = new URL(request.url).origin
-  const origin = request.headers.get('origin')
-  const fetchSite = request.headers.get('sec-fetch-site')
-
-  if (origin !== null && origin !== expectedOrigin) return false
-  if (fetchSite !== null && fetchSite !== 'same-origin') return false
-  // No browser context at all (curl, server-side call): only the site's own page may ask.
-  return origin !== null || fetchSite !== null
-}
+/** Answers one failure with this surface's own code union. */
+const fail = errorJson<AssistantErrorCode>
 
 /**
  * Answers one visitor question from the validated OKF bundle.
@@ -74,32 +48,23 @@ const isSameOrigin = (request: Request): boolean => {
  * @returns `{ answer }` on success, or `{ error }` with 400, 403, 415, 429 or 503.
  */
 export const POST = async (request: Request): Promise<Response> => {
-  if (!isSameOrigin(request)) return errorResponse('invalid', 403)
-
-  const contentType = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
-  if (contentType !== 'application/json') return errorResponse('invalid', 415)
-
-  const limit = await checkRateLimit(trustedClientIp(request), ASSISTANT_RATE_LIMIT_POLICY)
-  if (!limit.ok) {
-    logUnavailable(`rate-limit ${rateLimitFailureDetail(limit)}`)
-    return errorResponse('unavailable', 503)
-  }
-  if (limit.data === 'limited') return errorResponse('rate-limited', 429)
-
-  let payload: unknown
-  try {
-    payload = await request.json()
-  } catch {
-    return errorResponse('invalid', 400)
+  const guarded = await guardJsonRequest(request, ASSISTANT_RATE_LIMIT_POLICY)
+  if (!guarded.ok) {
+    // Only a failed store is worth a line: a refusal or a bad content type is the caller's own doing.
+    if (guarded.detail !== undefined) logUnavailable(`rate-limit ${guarded.detail}`)
+    return fail(guarded.error, guarded.status)
   }
 
-  const parsed = AssistantRequestSchema.safeParse(payload)
-  if (!parsed.success) return errorResponse('invalid', 400)
+  const body = await readJsonBody(request)
+  if (!body.ok) return fail(body.error, body.status)
+
+  const parsed = AssistantRequestSchema.safeParse(body.data)
+  if (!parsed.success) return fail('invalid', 400)
 
   const bundle = getOkfBundle()
   if (!bundle.ok) {
     logUnavailable(`bundle ${bundle.error.code} ${bundle.error.file}`)
-    return errorResponse('unavailable', 503)
+    return fail('unavailable', 503)
   }
 
   const completion = await requestChatCompletion({
@@ -107,9 +72,9 @@ export const POST = async (request: Request): Promise<Response> => {
     messages: [...parsed.data.history, { role: 'user', content: parsed.data.question }],
   })
   if (!completion.ok) {
-    logUnavailable(`mistral ${mistralFailureDetail(completion)}`)
-    return errorResponse('unavailable', 503)
+    logUnavailable(`mistral ${failureDetail(completion)}`)
+    return fail('unavailable', 503)
   }
 
-  return json({ answer: resolveAssistantAnswer(completion.data) }, 200)
+  return noStoreJson({ answer: resolveAssistantAnswer(completion.data) }, 200)
 }

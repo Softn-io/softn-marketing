@@ -1,17 +1,7 @@
 import { after } from 'next/server'
-import {
-  ASSISTANT_RATE_LIMIT_POLICY,
-  checkRateLimit,
-  trustedClientIp,
-  type RateLimitFailure,
-} from '@/lib/security/rateLimit'
-import { createBaserowRow, type BaserowFailure } from '@/lib/baserow/baserow'
-import {
-  bookingDayKeyOfInstant,
-  bookingDayRangeOfInstant,
-  isSlotBookable,
-  type BookingSlot,
-} from '@/lib/booking/availability'
+import { createLeadRow } from '@/lib/baserow/leads'
+import type { BaserowResult } from '@/lib/baserow/baserow'
+import { bookingDayKeyOfInstant, slotStartingAt, type BookingSlot } from '@/lib/booking/availability'
 import {
   bookingEventDescription,
   bookingEventTitle,
@@ -19,25 +9,20 @@ import {
   bookingManageUrlOfEvent,
   type BookingLead,
 } from '@/lib/booking/event'
-import { hasJsonContentType, isSameOriginRequest } from '@/lib/http/guard'
-import {
-  sendBookingConfirmationEmail,
-  sendBookingOwnerNewBookingEmail,
-  type BookingEmailOutcome,
-} from '@/lib/booking/emails'
+import { recheckSlot } from '@/lib/booking/slots'
+import { sendBookingConfirmationEmail, type BookingEmailOutcome } from '@/lib/booking/emails'
+import { sendBookingOwnerNewBookingEmail } from '@/lib/booking/ownerEmails'
 import { bookingLeadFields, BOOKING_LEAD_REQUIRED_FIELD_CHECKS } from '@/lib/booking/lead'
 import { readBookingLinkSecret } from '@/lib/booking/manageToken'
 import { BOOKING_RULES } from '@/lib/booking/rules'
-import { readEnv } from '@/lib/env/env'
+import { failureDetail } from '@/lib/http/errors'
+import { guardJsonRequest, readJsonBody } from '@/lib/http/guard'
+import { errorJson, noStoreJson } from '@/lib/http/response'
+import { BOOKING_RATE_LIMIT_POLICY } from '@/lib/security/rateLimit'
 import { readSubjectToken } from '@/lib/google/auth'
-import {
-  countBookedCallsPerDay,
-  insertBookingEvent,
-  markBookingLeadNotStored,
-  queryBusyIntervals,
-  storeBookingLeadRowId,
-  type CalendarFailure,
-} from '@/lib/google/calendar'
+import { insertBookingEvent } from '@/lib/google/events'
+import { markBookingLeadNotStored, patchBookingPrivateProperties, storeBookingLeadRowId } from '@/lib/google/marks'
+import { BOOKING_LEAD_ROW_ID_PROPERTY, BOOKING_LEAD_STORED_PROPERTY } from '@/lib/google/properties'
 import { BookingRequestSchema, type BookingRequest } from '@/schemas/booking'
 import { BOOKING_HONEYPOT_FIELD, type BookingErrorCode } from '@/schemas/bookingLimits'
 
@@ -47,36 +32,8 @@ export const runtime = 'nodejs'
 /** The re-check, the event creation and the lead write stay well inside this budget. */
 export const maxDuration = 30
 
-const MILLISECONDS_PER_MINUTE = 60_000
-
-const json = (body: unknown, status: number): Response =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
-
-const errorResponse = (error: BookingErrorCode, status: number): Response => json({ error }, status)
-
-/** Diagnostic detail of a rate-limit store failure: the code, plus the store status when one answered. */
-const rateLimitFailureDetail = (failure: RateLimitFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
-
-/**
- * Diagnostic detail of a Google failure: the step of the credential chain that failed (or the call
- * itself when the chain is not what broke), its code, the upstream status when one answered and
- * Google's machine-readable reason when the answer carried one.
- *
- * The shape matches the rate-limit detail below. It never carries an upstream body beyond that
- * reason token: those can echo the request.
- */
-const googleFailureDetail = (call: string, failure: CalendarFailure): string =>
-  `${failure.step ?? call} ${failure.error}${failure.status === undefined ? '' : ` status=${failure.status}`}${
-    failure.reason === undefined ? '' : ` reason=${failure.reason}`
-  }`
-
-/** Diagnostic detail of a Baserow failure: the code, plus the upstream status when one answered. */
-const baserowFailureDetail = (failure: BaserowFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
+/** Answers one failure with this surface's own code union. */
+const fail = errorJson<BookingErrorCode>
 
 /**
  * Writes the single diagnostic line of a failed booking.
@@ -116,7 +73,7 @@ const leadOfRequest = (request: BookingRequest & { readonly consentAt: string })
   ...(request.role === undefined ? {} : { role: request.role }),
 })
 
-/** Arguments of the private Baserow write, mirroring the booking lead. */
+/** Arguments of the private leads write, mirroring the booking lead. */
 type StoreLeadInput = {
   lead: BookingLead
   slot: BookingSlot
@@ -127,27 +84,18 @@ type StoreLeadInput = {
 /**
  * Stores the lead in the Baserow leads table.
  *
- * A missing table id is reported as `not-configured` without a network call, so a preview or a test
- * without the variable keeps working; the caller only logs the code, because the booking already
- * exists in the calendar. The create verifies the columns of {@link BOOKING_LEAD_REQUIRED_FIELD_CHECKS}
- * so a misnamed column, which Baserow accepts with a 200 and an empty cell, comes back as
- * `schema-mismatch` with the id of the row that was created.
+ * The write goes through the shared leads wrapper, which owns the table id and reports a missing one
+ * as `not-configured` without a network call, so a preview or a test without the variable keeps
+ * working; the caller only logs the code, because the booking already exists in the calendar. The
+ * create verifies the columns of {@link BOOKING_LEAD_REQUIRED_FIELD_CHECKS} so a misnamed column,
+ * which Baserow accepts with a 200 and an empty cell, comes back as `schema-mismatch` with the id of
+ * the row that was created.
  */
-const createBaserowRowWithLeadsTable = async ({ lead, slot, consentOn }: StoreLeadInput) => {
-  let tableId: string | undefined
-  try {
-    tableId = readEnv().BASEROW_LEADS_TABLE_ID
-  } catch {
-    tableId = undefined
-  }
-  if (tableId === undefined) return { ok: false as const, error: 'not-configured' as const }
-
-  return createBaserowRow({
-    tableId,
+const storeLead = ({ lead, slot, consentOn }: StoreLeadInput): Promise<BaserowResult> =>
+  createLeadRow({
     fields: bookingLeadFields({ lead, slot, consentOn }),
     verifyFields: BOOKING_LEAD_REQUIRED_FIELD_CHECKS,
   })
-}
 
 /**
  * Id of the leads row the owner notification links to, or `undefined` when Baserow stored none.
@@ -155,10 +103,30 @@ const createBaserowRowWithLeadsTable = async ({ lead, slot, consentOn }: StoreLe
  * A stored row carries its id, a create that lost a verified column still answers the id of the row
  * it made, and any other failure has none.
  */
-const leadRowIdOf = (row: Awaited<ReturnType<typeof createBaserowRowWithLeadsTable>>): number | undefined => {
+const leadRowIdOf = (row: BaserowResult): number | undefined => {
   if (row.ok) return row.data.id
   if (row.error === 'schema-mismatch') return row.rowId
   return undefined
+}
+
+/**
+ * Marks the event for a lead that did not reach Baserow the usual way, best effort.
+ *
+ * One code tells Mel what happened, and a failed mark only adds a second one to the log: the
+ * booking already stands and never changes on either failure.
+ */
+const markLeadFailure = async ({
+  eventId,
+  detail,
+  subjectToken,
+}: {
+  eventId: string
+  detail: string
+  subjectToken: string | undefined
+}): Promise<void> => {
+  logFailure(detail)
+  const mark = await markBookingLeadNotStored({ eventId, subjectToken })
+  if (!mark.ok) logFailure(`lead not stored: calendar ${failureDetail(mark, 'events patch')}`)
 }
 
 /**
@@ -187,65 +155,38 @@ const leadRowIdOf = (row: Awaited<ReturnType<typeof createBaserowRowWithLeadsTab
  * @returns `{ booked: true }` on success, or `{ error }` with 400, 403, 409, 415, 429 or 503.
  */
 export const POST = async (request: Request): Promise<Response> => {
-  if (!isSameOriginRequest(request)) return errorResponse('invalid', 403)
-  if (!hasJsonContentType(request)) return errorResponse('invalid', 415)
-
-  const limit = await checkRateLimit(trustedClientIp(request), ASSISTANT_RATE_LIMIT_POLICY)
-  if (!limit.ok) {
-    logFailure(`unavailable: rate-limit ${rateLimitFailureDetail(limit)}`)
-    return errorResponse('unavailable', 503)
-  }
-  if (limit.data === 'limited') return errorResponse('rate-limited', 429)
-
-  let payload: unknown
-  try {
-    payload = await request.json()
-  } catch {
-    return errorResponse('invalid', 400)
+  const guarded = await guardJsonRequest(request, BOOKING_RATE_LIMIT_POLICY)
+  if (!guarded.ok) {
+    // Only a failed store is worth a line: a refusal or a bad content type is the caller's own doing.
+    if (guarded.detail !== undefined) logFailure(`unavailable: rate-limit ${guarded.detail}`)
+    return fail(guarded.error, guarded.status)
   }
 
-  const parsed = BookingRequestSchema.safeParse(payload)
-  if (!parsed.success) return errorResponse('invalid', 400)
+  const body = await readJsonBody(request)
+  if (!body.ok) return fail(body.error, body.status)
 
-  if (parsed.data[BOOKING_HONEYPOT_FIELD] !== '') return json({ booked: true }, 200)
+  const parsed = BookingRequestSchema.safeParse(body.data)
+  if (!parsed.success) return fail('invalid', 400)
+
+  if (parsed.data[BOOKING_HONEYPOT_FIELD] !== '') return noStoreJson({ booked: true }, 200)
 
   // The consent instant is stamped here, on receipt: a value sent by the client would attest a claim
   // the server never witnessed.
   const consentAt = new Date().toISOString()
   const subjectToken = readSubjectToken(request)
-  const dayRange = bookingDayRangeOfInstant(parsed.data.slot, BOOKING_RULES)
+  const slot = slotStartingAt(parsed.data.slot, BOOKING_RULES)
   const consentOn = bookingDayKeyOfInstant(consentAt, BOOKING_RULES)
-  const slotStartMs = Date.parse(parsed.data.slot)
-  if (dayRange === null || consentOn === null || !Number.isFinite(slotStartMs)) return errorResponse('invalid', 400)
+  if (slot === null || consentOn === null) return fail('invalid', 400)
 
-  const slot: BookingSlot = {
-    start: new Date(slotStartMs).toISOString(),
-    end: new Date(slotStartMs + BOOKING_RULES.slotMinutes * MILLISECONDS_PER_MINUTE).toISOString(),
-  }
+  const stillFree = await recheckSlot({ slot, now: new Date(), subjectToken })
+  if (!stillFree.ok) {
+    // A slot whose day cannot be read is the client's own invalid input, not a calendar outage.
+    if (stillFree.error === 'slot-unreadable') return fail('invalid', 400)
 
-  const [busy, bookedCalls] = await Promise.all([
-    queryBusyIntervals({ timeMin: dayRange.timeMin, timeMax: dayRange.timeMax, subjectToken }),
-    countBookedCallsPerDay({
-      rules: BOOKING_RULES,
-      timeMin: dayRange.timeMin,
-      timeMax: dayRange.timeMax,
-      subjectToken,
-    }),
-  ])
-  if (!busy.ok) {
-    logFailure(`calendar unavailable: ${googleFailureDetail('freeBusy', busy)}`)
-    return errorResponse('unavailable', 503)
+    logFailure(`calendar unavailable: ${failureDetail(stillFree, stillFree.call)}`)
+    return fail('unavailable', 503)
   }
-  if (!bookedCalls.ok) {
-    logFailure(`calendar unavailable: ${googleFailureDetail('events list', bookedCalls)}`)
-    return errorResponse('unavailable', 503)
-  }
-
-  const stillFree = isSlotBookable(
-    { rules: BOOKING_RULES, busy: busy.data, bookedCallsPerDay: bookedCalls.data, now: new Date() },
-    slot,
-  )
-  if (!stillFree) return errorResponse('slot-taken', 409)
+  if (!stillFree.data) return fail('slot-taken', 409)
 
   const lead = leadOfRequest({ ...parsed.data, consentAt })
   // The manage link is built on the origin of this request — except in production, where it is
@@ -272,37 +213,40 @@ export const POST = async (request: Request): Promise<Response> => {
     subjectToken,
   })
   if (!event.ok) {
-    logFailure(`calendar unavailable: ${googleFailureDetail('events insert', event)}`)
-    return event.error === 'slot-taken' ? errorResponse('slot-taken', 409) : errorResponse('unavailable', 503)
+    logFailure(`calendar unavailable: ${failureDetail(event, 'events insert')}`)
+    return event.error === 'slot-taken' ? fail('slot-taken', 409) : fail('unavailable', 503)
   }
 
-  const row = await createBaserowRowWithLeadsTable({ lead, slot, consentOn })
-  const leadRowId = leadRowIdOf(row)
+  const row = await storeLead({ lead, slot, consentOn })
   if (row.ok) {
     // The id of the row is kept with the event, best effort, so a later reschedule or cancellation
     // updates the row without a lookup by personal data. No notification is sent to the visitor.
     const mark = await storeBookingLeadRowId({ eventId: event.data.eventId, rowId: row.data.id, subjectToken })
-    if (!mark.ok) logFailure(`lead row id not stored: calendar ${googleFailureDetail('events patch', mark)}`)
+    if (!mark.ok) logFailure(`lead row id not stored: calendar ${failureDetail(mark, 'events patch')}`)
   } else if (row.error === 'schema-mismatch' && row.rowId !== undefined) {
     // Baserow created the row but gave back a verified column without the value that was sent: the
-    // row exists and its cells are incomplete. One code tells Mel what happened; the mark lets her
-    // find the event, and the row id stays on it so a reschedule or a cancellation still finds the
-    // row. The booking stands, the visitor is told so and the confirmation is sent as usual.
+    // row exists and its cells are incomplete. One code tells Mel what happened, and one patch
+    // writes both marks at once — the event is findable, and the row id stays on it so a reschedule
+    // or a cancellation still finds the row. The booking stands, the visitor is told so and the
+    // confirmation is sent as usual.
     logFailure('lead not stored: baserow schema-mismatch')
-    const mark = await markBookingLeadNotStored({ eventId: event.data.eventId, subjectToken })
-    if (!mark.ok) logFailure(`lead not stored: calendar ${googleFailureDetail('events patch', mark)}`)
-    const rowIdMark = await storeBookingLeadRowId({
+    const mark = await patchBookingPrivateProperties({
       eventId: event.data.eventId,
-      rowId: row.rowId,
+      properties: {
+        [BOOKING_LEAD_STORED_PROPERTY]: 'false',
+        [BOOKING_LEAD_ROW_ID_PROPERTY]: String(row.rowId),
+      },
       subjectToken,
     })
-    if (!rowIdMark.ok) logFailure(`lead row id not stored: calendar ${googleFailureDetail('events patch', rowIdMark)}`)
+    if (!mark.ok) logFailure(`lead not stored: calendar ${failureDetail(mark, 'events patch')}`)
   } else {
-    logFailure(`lead not stored: baserow ${baserowFailureDetail(row)}`)
     // The lead then lives in the calendar only: a mark lets Mel find the events whose row is
     // missing. It is best effort, and a failed mark never changes what the visitor was told.
-    const mark = await markBookingLeadNotStored({ eventId: event.data.eventId, subjectToken })
-    if (!mark.ok) logFailure(`lead not stored: calendar ${googleFailureDetail('events patch', mark)}`)
+    await markLeadFailure({
+      eventId: event.data.eventId,
+      detail: `lead not stored: baserow ${failureDetail(row)}`,
+      subjectToken,
+    })
   }
 
   // Google notifies nobody (`sendUpdates=none`): Softn sends the confirmation itself, with the
@@ -337,11 +281,11 @@ export const POST = async (request: Request): Promise<Response> => {
         slot,
         rules: BOOKING_RULES,
         meetLink: event.data.hangoutLink,
-        baserowRowId: leadRowId,
+        baserowRowId: leadRowIdOf(row),
         subjectToken,
       }),
     )
   })
 
-  return json({ booked: true }, 200)
+  return noStoreJson({ booked: true }, 200)
 }

@@ -19,21 +19,8 @@
  */
 
 import { after } from 'next/server'
-import {
-  ASSISTANT_RATE_LIMIT_POLICY,
-  checkRateLimit,
-  trustedClientIp,
-  type RateLimitFailure,
-} from '@/lib/security/rateLimit'
-import { updateBaserowRow, type BaserowFailure, type BaserowFields } from '@/lib/baserow/baserow'
-import {
-  bookingDayRangeOfInstant,
-  bookingQueryWindow,
-  findFreeSlots,
-  isSlotBookable,
-  releaseOwnSlot,
-  type BookingSlot,
-} from '@/lib/booking/availability'
+import { updateLeadRow } from '@/lib/baserow/leads'
+import { slotStartingAt } from '@/lib/booking/availability'
 import {
   bookingEventDescriptionWithFreshLink,
   bookingManageLinkOrigin,
@@ -41,28 +28,22 @@ import {
 } from '@/lib/booking/event'
 import {
   sendBookingCancellationEmail,
-  sendBookingOwnerCancellationEmail,
-  sendBookingOwnerRescheduleEmail,
   sendBookingUpdateEmail,
   type BookingEmailEvent,
   type BookingEmailOutcome,
 } from '@/lib/booking/emails'
-import { hasJsonContentType, isSameOriginRequest } from '@/lib/http/guard'
+import { sendBookingOwnerCancellationEmail, sendBookingOwnerRescheduleEmail } from '@/lib/booking/ownerEmails'
 import { emailSequenceOf } from '@/lib/booking/ics'
 import { bookingLeadCancellationFields, bookingLeadRescheduleFields } from '@/lib/booking/lead'
 import { readBookingLinkSecret, verifyBookingManageToken } from '@/lib/booking/manageToken'
 import { BOOKING_RULES, manageCancelVerdict, manageRescheduleVerdict } from '@/lib/booking/rules'
-import { readEnv } from '@/lib/env/env'
+import { listFreeSlots, recheckSlot } from '@/lib/booking/slots'
+import { failureDetail } from '@/lib/http/errors'
+import { guardJsonRequest, readJsonBody } from '@/lib/http/guard'
+import { errorJson, noStoreJson } from '@/lib/http/response'
+import { BOOKING_RATE_LIMIT_POLICY } from '@/lib/security/rateLimit'
 import { readSubjectToken } from '@/lib/google/auth'
-import {
-  cancelBookingEvent,
-  countBookedCallsPerDay,
-  queryBusyIntervals,
-  readBookingEvent,
-  rescheduleBookingEvent,
-  type BookingEvent,
-  type CalendarFailure,
-} from '@/lib/google/calendar'
+import { cancelBookingEvent, readBookingEvent, rescheduleBookingEvent, type BookingEvent } from '@/lib/google/events'
 import {
   BookingManageRequestSchema,
   type BookingCancelReason,
@@ -75,36 +56,8 @@ export const runtime = 'nodejs'
 /** The reads, the re-check and the write stay well inside this budget. */
 export const maxDuration = 30
 
-const MILLISECONDS_PER_MINUTE = 60_000
-
-const json = (body: unknown, status: number): Response =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
-
-const errorResponse = (error: BookingManageErrorCode, status: number): Response => json({ error }, status)
-
-/** Diagnostic detail of a rate-limit store failure: the code, plus the store status when one answered. */
-const rateLimitFailureDetail = (failure: RateLimitFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
-
-/**
- * Diagnostic detail of a Google failure: the step of the credential chain that failed (or the call
- * itself when the chain is not what broke), its code, the upstream status when one answered and
- * Google's machine-readable reason when the answer carried one.
- *
- * The shape matches the rate-limit detail below. It never carries an upstream body beyond that
- * reason token, and never a slot.
- */
-const googleFailureDetail = (call: string, failure: CalendarFailure): string =>
-  `${failure.step ?? call} ${failure.error}${failure.status === undefined ? '' : ` status=${failure.status}`}${
-    failure.reason === undefined ? '' : ` reason=${failure.reason}`
-  }`
-
-/** Diagnostic detail of a Baserow failure: the code, plus the upstream status when one answered. */
-const baserowFailureDetail = (failure: BaserowFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
+/** Answers one failure with this surface's own code union. */
+const fail = errorJson<BookingManageErrorCode>
 
 /**
  * Writes the single diagnostic line of a failed management action.
@@ -116,47 +69,15 @@ const logFailure = (detail: string): void => {
   console.error(`[booking] manage: ${detail}`)
 }
 
-/** Arguments of {@link updateLeadRow}. */
-type UpdateLeadRowInput = {
-  /** Row id read from the event's private properties, absent when the row never reached it. */
-  leadRowId: string | undefined
-  /** Fields to change. */
-  fields: BaserowFields
-}
-
-/**
- * Updates the leads row of one managed event, best effort.
- *
- * A missing row id, a missing table and a failed write are all the same to the visitor: the calendar
- * already holds the truth, and the answer never changes. The caller logs the single non-personal
- * code.
- */
-const updateLeadRow = async ({ leadRowId, fields }: UpdateLeadRowInput) => {
-  if (leadRowId === undefined) return { ok: false as const, error: 'not-configured' as const }
-
-  let tableId: string | undefined
-  try {
-    tableId = readEnv().BASEROW_LEADS_TABLE_ID
-  } catch {
-    tableId = undefined
-  }
-  if (tableId === undefined) return { ok: false as const, error: 'not-configured' as const }
-
-  return updateBaserowRow({ tableId, rowId: Number(leadRowId), fields })
-}
-
 /** The current interval of a managed event, the end defaulting to one call length. */
 const ownIntervalOf = (event: BookingEvent): { readonly start: string; readonly end: string } | null => {
   if (event.start === undefined) return null
 
-  const startMs = Date.parse(event.start)
-  if (!Number.isFinite(startMs)) return null
+  const slot = slotStartingAt(event.start, BOOKING_RULES)
+  if (slot === null) return null
+  if (event.end === undefined) return { start: event.start, end: slot.end }
 
-  const end =
-    event.end === undefined
-      ? new Date(startMs + BOOKING_RULES.slotMinutes * MILLISECONDS_PER_MINUTE).toISOString()
-      : event.end
-  return Number.isFinite(Date.parse(end)) ? { start: event.start, end } : null
+  return Number.isFinite(Date.parse(event.end)) ? { start: event.start, end: event.end } : null
 }
 
 /** One managed event as the booking emails read it. */
@@ -192,61 +113,6 @@ const logOwnerEmailOutcome = (outcome: BookingEmailOutcome): void => {
   if (!outcome.ok) logFailure(`owner email not sent: ${outcome.detail}`)
 }
 
-/** Arguments of {@link freeSlotsForReschedule}. */
-type FreeSlotsForRescheduleInput = {
-  /** Current interval of the event being managed, released from the calendar data. */
-  own: { readonly start: string; readonly end: string }
-  /** Instant the availability is computed for. */
-  now: Date
-  /** Subject token of the current request, from {@link readSubjectToken}. */
-  subjectToken: string | undefined
-}
-
-/**
- * Lists the free slots a reschedule may pick.
- *
- * The managed event's own interval is released first, so it does not block its neighbours nor count
- * against the daily cap of its own day; its exact slot is then left out of the answer, because
- * keeping it is what the visitor already has. The horizon, the notice and every other rule are the
- * booking's own.
- */
-const freeSlotsForReschedule = async ({
-  own,
-  now,
-  subjectToken,
-}: FreeSlotsForRescheduleInput): Promise<
-  { readonly ok: true; readonly data: readonly BookingSlot[] } | CalendarFailure
-> => {
-  const { timeMin, timeMax } = bookingQueryWindow({ now, rules: BOOKING_RULES })
-
-  const [busy, bookedCalls] = await Promise.all([
-    queryBusyIntervals({ timeMin, timeMax, subjectToken }),
-    countBookedCallsPerDay({ rules: BOOKING_RULES, timeMin, timeMax, subjectToken }),
-  ])
-  if (!busy.ok) return busy
-  if (!bookedCalls.ok) return bookedCalls
-
-  const released = releaseOwnSlot({
-    busy: busy.data,
-    bookedCallsPerDay: bookedCalls.data,
-    ownStart: own.start,
-    ownEnd: own.end,
-    rules: BOOKING_RULES,
-  })
-
-  const ownStartMs = Date.parse(own.start)
-  // The whole horizon is offered: the chooser shows day by day, and the rules already bound the
-  // list to the working days and windows ahead.
-  const slots = findFreeSlots({
-    rules: BOOKING_RULES,
-    busy: released.busy,
-    bookedCallsPerDay: released.bookedCallsPerDay,
-    now,
-  })
-
-  return { ok: true, data: slots.filter((slot) => Date.parse(slot.start) !== ownStartMs) }
-}
-
 /** Arguments of {@link reschedule}. */
 type RescheduleInput = {
   /** Event to move. */
@@ -270,54 +136,19 @@ type RescheduleInput = {
  * because a patch replaces the whole description and the old link would keep the earlier expiry.
  */
 const reschedule = async ({ event, slotStart, origin, now, subjectToken }: RescheduleInput): Promise<Response> => {
-  const startMs = Date.parse(slotStart)
+  const slot = slotStartingAt(slotStart, BOOKING_RULES)
   const own = ownIntervalOf(event)
-  if (!Number.isFinite(startMs) || own === null) return errorResponse('invalid', 400)
+  if (slot === null || own === null) return fail('invalid', 400)
 
-  const slot: BookingSlot = {
-    start: new Date(startMs).toISOString(),
-    end: new Date(startMs + BOOKING_RULES.slotMinutes * MILLISECONDS_PER_MINUTE).toISOString(),
+  const stillFree = await recheckSlot({ slot, release: own, now, subjectToken })
+  if (!stillFree.ok) {
+    // A slot whose day cannot be read is the client's own invalid input, not a calendar outage.
+    if (stillFree.error === 'slot-unreadable') return fail('invalid', 400)
+
+    logFailure(`calendar unavailable: ${failureDetail(stillFree, stillFree.call)}`)
+    return fail('unavailable', 503)
   }
-
-  const dayRange = bookingDayRangeOfInstant(slot.start, BOOKING_RULES)
-  if (dayRange === null) return errorResponse('invalid', 400)
-
-  const [busy, bookedCalls] = await Promise.all([
-    queryBusyIntervals({ timeMin: dayRange.timeMin, timeMax: dayRange.timeMax, subjectToken }),
-    countBookedCallsPerDay({
-      rules: BOOKING_RULES,
-      timeMin: dayRange.timeMin,
-      timeMax: dayRange.timeMax,
-      subjectToken,
-    }),
-  ])
-  if (!busy.ok) {
-    logFailure(`calendar unavailable: ${googleFailureDetail('freeBusy', busy)}`)
-    return errorResponse('unavailable', 503)
-  }
-  if (!bookedCalls.ok) {
-    logFailure(`calendar unavailable: ${googleFailureDetail('events list', bookedCalls)}`)
-    return errorResponse('unavailable', 503)
-  }
-
-  const released = releaseOwnSlot({
-    busy: busy.data,
-    bookedCallsPerDay: bookedCalls.data,
-    ownStart: own.start,
-    ownEnd: own.end,
-    rules: BOOKING_RULES,
-  })
-
-  const stillFree = isSlotBookable(
-    {
-      rules: BOOKING_RULES,
-      busy: released.busy,
-      bookedCallsPerDay: released.bookedCallsPerDay,
-      now,
-    },
-    slot,
-  )
-  if (!stillFree) return errorResponse('slot-taken', 409)
+  if (!stillFree.data) return fail('slot-taken', 409)
 
   const manageUrl = bookingManageUrlOfEvent({ origin, eventId: event.eventId, expiresAt: slot.start })
   // Without a signing secret the deployment cannot build a link: the answers are still kept, and
@@ -338,12 +169,12 @@ const reschedule = async ({ event, slotStart, origin, now, subjectToken }: Resch
     subjectToken,
   })
   if (!moved.ok) {
-    logFailure(`calendar unavailable: ${googleFailureDetail('events patch', moved)}`)
-    return errorResponse('unavailable', 503)
+    logFailure(`calendar unavailable: ${failureDetail(moved, 'events patch')}`)
+    return fail('unavailable', 503)
   }
 
   const row = await updateLeadRow({ leadRowId: event.leadRowId, fields: bookingLeadRescheduleFields({ slot }) })
-  if (!row.ok) logFailure(`lead not updated: baserow ${baserowFailureDetail(row)}`)
+  if (!row.ok) logFailure(`lead not updated: baserow ${failureDetail(row)}`)
 
   // Google notifies nobody (`sendUpdates=none`): Softn sends the update itself, with the calendar
   // file that replaces the appointment in the guest's agenda. A failed email never undoes the
@@ -379,7 +210,7 @@ const reschedule = async ({ event, slotStart, origin, now, subjectToken }: Resch
     )
   })
 
-  return json({ rescheduled: true }, 200)
+  return noStoreJson({ rescheduled: true }, 200)
 }
 
 /** Arguments of {@link cancel}. */
@@ -405,15 +236,15 @@ type CancelInput = {
 const cancel = async ({ event, own, reason, subjectToken }: CancelInput): Promise<Response> => {
   const cancelled = await cancelBookingEvent({ eventId: event.eventId, subjectToken })
   if (!cancelled.ok) {
-    logFailure(`calendar unavailable: ${googleFailureDetail('events delete', cancelled)}`)
-    return errorResponse('unavailable', 503)
+    logFailure(`calendar unavailable: ${failureDetail(cancelled, 'events delete')}`)
+    return fail('unavailable', 503)
   }
 
   const row = await updateLeadRow({
     leadRowId: event.leadRowId,
     fields: bookingLeadCancellationFields(reason === undefined ? {} : { reason }),
   })
-  if (!row.ok) logFailure(`lead not updated: baserow ${baserowFailureDetail(row)}`)
+  if (!row.ok) logFailure(`lead not updated: baserow ${failureDetail(row)}`)
 
   // The deletion answers no event to read a sequence from, so the counter the event carried is the
   // only source the cancellation file's SEQUENCE can count on.
@@ -443,7 +274,7 @@ const cancel = async ({ event, own, reason, subjectToken }: CancelInput): Promis
     )
   })
 
-  return json({ cancelled: true }, 200)
+  return noStoreJson({ cancelled: true }, 200)
 }
 
 /**
@@ -459,54 +290,47 @@ const cancel = async ({ event, own, reason, subjectToken }: CancelInput): Promis
  * 403, 409, 410, 415, 429 or 503.
  */
 export const POST = async (request: Request): Promise<Response> => {
-  if (!isSameOriginRequest(request)) return errorResponse('invalid', 403)
-  if (!hasJsonContentType(request)) return errorResponse('invalid', 415)
-
-  const limit = await checkRateLimit(trustedClientIp(request), ASSISTANT_RATE_LIMIT_POLICY)
-  if (!limit.ok) {
-    logFailure(`unavailable: rate-limit ${rateLimitFailureDetail(limit)}`)
-    return errorResponse('unavailable', 503)
-  }
-  if (limit.data === 'limited') return errorResponse('rate-limited', 429)
-
-  let payload: unknown
-  try {
-    payload = await request.json()
-  } catch {
-    return errorResponse('invalid', 400)
+  const guarded = await guardJsonRequest(request, BOOKING_RATE_LIMIT_POLICY)
+  if (!guarded.ok) {
+    // Only a failed store is worth a line: a refusal or a bad content type is the caller's own doing.
+    if (guarded.detail !== undefined) logFailure(`unavailable: rate-limit ${guarded.detail}`)
+    return fail(guarded.error, guarded.status)
   }
 
-  const parsed = BookingManageRequestSchema.safeParse(payload)
-  if (!parsed.success) return errorResponse('invalid', 400)
+  const body = await readJsonBody(request)
+  if (!body.ok) return fail(body.error, body.status)
+
+  const parsed = BookingManageRequestSchema.safeParse(body.data)
+  if (!parsed.success) return fail('invalid', 400)
 
   const now = new Date()
   const verified = verifyBookingManageToken({ secret: readBookingLinkSecret(), token: parsed.data.token, now })
   if (!verified.ok) {
     // The link is expired or not one this deployment signed: nothing reaches the calendar.
     if (verified.error !== 'not-configured') logFailure(`token refused: ${verified.error}`)
-    return verified.error === 'expired' ? errorResponse('started', 410) : errorResponse('invalid', 403)
+    return verified.error === 'expired' ? fail('started', 410) : fail('invalid', 403)
   }
 
   const subjectToken = readSubjectToken(request)
   const event = await readBookingEvent({ eventId: verified.data.eventId, subjectToken })
   if (!event.ok) {
-    if (event.error === 'not-found') return errorResponse('invalid', 403)
+    if (event.error === 'not-found') return fail('invalid', 403)
 
-    logFailure(`calendar unavailable: ${googleFailureDetail('events get', event)}`)
-    return errorResponse('unavailable', 503)
+    logFailure(`calendar unavailable: ${failureDetail(event, 'events get')}`)
+    return fail('unavailable', 503)
   }
-  if (event.data.cancelled) return errorResponse('cancelled', 409)
+  if (event.data.cancelled) return fail('cancelled', 409)
 
   const own = ownIntervalOf(event.data)
   if (own === null) {
     logFailure('calendar unavailable: events get start-unreadable')
-    return errorResponse('unavailable', 503)
+    return fail('unavailable', 503)
   }
 
   if (parsed.data.action === 'cancel') {
     if (manageCancelVerdict({ eventStart: own.start, now }) === 'started') {
       logFailure('action refused: started')
-      return errorResponse('started', 410)
+      return fail('started', 410)
     }
 
     return cancel({ event: event.data, own, reason: parsed.data.reason, subjectToken })
@@ -515,17 +339,20 @@ export const POST = async (request: Request): Promise<Response> => {
   const verdict = manageRescheduleVerdict({ eventStart: own.start, now, rules: BOOKING_RULES })
   if (verdict !== 'allowed') {
     logFailure(`action refused: ${verdict}`)
-    return verdict === 'too-late' ? errorResponse('late', 409) : errorResponse('started', 410)
+    return verdict === 'too-late' ? fail('late', 409) : fail('started', 410)
   }
 
   if (parsed.data.action === 'slots') {
-    const slots = await freeSlotsForReschedule({ own, now, subjectToken })
+    // The managed event releases its own interval, and its exact slot stays out of the answer: the
+    // whole horizon is offered, because the chooser shows day by day and the rules already bound the
+    // list to the working days and windows ahead.
+    const slots = await listFreeSlots({ release: own, now, subjectToken })
     if (!slots.ok) {
-      logFailure(`calendar unavailable: ${googleFailureDetail('availability', slots)}`)
-      return errorResponse('unavailable', 503)
+      logFailure(`calendar unavailable: ${failureDetail(slots, slots.call)}`)
+      return fail('unavailable', 503)
     }
 
-    return json({ slots: slots.data }, 200)
+    return noStoreJson({ slots: slots.data }, 200)
   }
 
   return reschedule({

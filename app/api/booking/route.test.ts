@@ -9,6 +9,7 @@ const calendarMock = vi.hoisted(() => ({
   countBookedCallsPerDay: vi.fn(),
   insertBookingEvent: vi.fn(),
   markBookingLeadNotStored: vi.fn(),
+  patchBookingPrivateProperties: vi.fn(),
   storeBookingLeadRowId: vi.fn(),
 }))
 
@@ -17,6 +18,7 @@ const baserowMock = vi.hoisted(() => ({ createBaserowRow: vi.fn() }))
 const rateLimitMock = vi.hoisted(() => ({
   checkRateLimit: vi.fn(),
   trustedClientIp: vi.fn(),
+  BOOKING_RATE_LIMIT_POLICY: { keyPrefix: 'booking:rl:', windowMs: 60_000, maxRequests: 10 },
   ASSISTANT_RATE_LIMIT_POLICY: { keyPrefix: 'assistant:rl:', windowMs: 60_000, maxRequests: 10 },
 }))
 
@@ -24,6 +26,19 @@ const emailMock = vi.hoisted(() => ({
   sendBookingConfirmationEmail: vi.fn(),
   sendBookingOwnerNewBookingEmail: vi.fn(),
 }))
+
+/**
+ * The re-check runs for real unless a test replaces it: the module is mocked for the one case that
+ * cannot be reached through the request (a slot whose day cannot be read), and the real
+ * implementation is installed as the default.
+ */
+const slotsMock = vi.hoisted(() => ({ recheckSlot: vi.fn() }))
+
+vi.mock('@/lib/booking/slots', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/booking/slots')>()
+  slotsMock.recheckSlot.mockImplementation(actual.recheckSlot)
+  return { ...actual, recheckSlot: slotsMock.recheckSlot }
+})
 
 /**
  * `after` of `next/server`, which needs a request scope the unit test does not have: the callback is
@@ -40,10 +55,13 @@ const afterMock = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/lib/google/calendar', () => calendarMock)
+vi.mock('@/lib/google/busy', () => calendarMock)
+vi.mock('@/lib/google/events', () => calendarMock)
+vi.mock('@/lib/google/marks', () => calendarMock)
 vi.mock('@/lib/baserow/baserow', () => baserowMock)
 vi.mock('@/lib/security/rateLimit', () => rateLimitMock)
 vi.mock('@/lib/booking/emails', () => emailMock)
+vi.mock('@/lib/booking/ownerEmails', () => emailMock)
 vi.mock('next/server', () => ({ after: afterMock.schedule }))
 
 let errorSpy: MockInstance
@@ -99,10 +117,12 @@ beforeEach(() => {
   calendarMock.countBookedCallsPerDay.mockReset()
   calendarMock.insertBookingEvent.mockReset()
   calendarMock.markBookingLeadNotStored.mockReset()
+  calendarMock.patchBookingPrivateProperties.mockReset()
   calendarMock.storeBookingLeadRowId.mockReset()
   baserowMock.createBaserowRow.mockReset()
   rateLimitMock.checkRateLimit.mockReset()
   rateLimitMock.trustedClientIp.mockReset()
+  slotsMock.recheckSlot.mockClear()
 
   calendarMock.queryBusyIntervals.mockResolvedValue({ ok: true, data: [] })
   calendarMock.countBookedCallsPerDay.mockResolvedValue({ ok: true, data: {} })
@@ -111,6 +131,7 @@ beforeEach(() => {
     data: { eventId: 'softnabc', iCalUid: 'softnabc@google.com', hangoutLink: 'https://meet.google.com/abc-defg-hij' },
   })
   calendarMock.markBookingLeadNotStored.mockResolvedValue({ ok: true, data: true })
+  calendarMock.patchBookingPrivateProperties.mockResolvedValue({ ok: true, data: true })
   calendarMock.storeBookingLeadRowId.mockResolvedValue({ ok: true, data: true })
   baserowMock.createBaserowRow.mockResolvedValue({ ok: true, data: { id: 7 } })
   rateLimitMock.checkRateLimit.mockResolvedValue({ ok: true, data: 'allowed' })
@@ -169,6 +190,12 @@ describe('POST /api/booking guards', () => {
     expect(response.status).toBe(429)
     expect(await response.json()).toEqual({ error: 'rate-limited' })
     expect(calendarMock.insertBookingEvent).not.toHaveBeenCalled()
+  })
+
+  it('counts the request in the booking bucket, never in the assistant one', async () => {
+    await POST(request(bookingBody()))
+
+    expect(rateLimitMock.checkRateLimit).toHaveBeenCalledWith('test-client', rateLimitMock.BOOKING_RATE_LIMIT_POLICY)
   })
 
   it('fails closed when the shared rate-limit store is unavailable', async () => {
@@ -534,6 +561,20 @@ describe('POST /api/booking order', () => {
     expect(baserowMock.createBaserowRow).not.toHaveBeenCalled()
   })
 
+  it('answers an unreadable slot with the client code, never by blaming the calendar', async () => {
+    // The re-check reports `slot-unreadable` when the day cannot be read: nothing reached Google, so
+    // the answer is the same 400 invalid `develop` gave, with no calendar line in the log.
+    slotsMock.recheckSlot.mockResolvedValueOnce({ ok: false, error: 'slot-unreadable' })
+
+    const response = await POST(request(bookingBody()))
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid' })
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(calendarMock.insertBookingEvent).not.toHaveBeenCalled()
+    expect(baserowMock.createBaserowRow).not.toHaveBeenCalled()
+  })
+
   it('keeps the booking when only Baserow fails, and logs a code without personal data', async () => {
     baserowMock.createBaserowRow.mockResolvedValue({ ok: false, error: 'request-failed', status: 401 })
 
@@ -668,15 +709,13 @@ describe('POST /api/booking schema-mismatch', () => {
       expect(logged).not.toContain(personal)
     }
 
-    // The row exists, so the event is marked as incomplete and still keeps its id: a reschedule or a
-    // cancellation finds it without a lookup by personal data.
-    expect(calendarMock.markBookingLeadNotStored).toHaveBeenCalledWith({
+    // The row exists, so one patch marks the event as incomplete and keeps its id: a reschedule or a
+    // cancellation finds it without a lookup by personal data, and Google is written to once.
+    expect(calendarMock.markBookingLeadNotStored).not.toHaveBeenCalled()
+    expect(calendarMock.storeBookingLeadRowId).not.toHaveBeenCalled()
+    expect(calendarMock.patchBookingPrivateProperties).toHaveBeenCalledWith({
       eventId: 'softnabc',
-      subjectToken: undefined,
-    })
-    expect(calendarMock.storeBookingLeadRowId).toHaveBeenCalledWith({
-      eventId: 'softnabc',
-      rowId: 42,
+      properties: { softnLeadStored: 'false', softnLeadRowId: '42' },
       subjectToken: undefined,
     })
 
@@ -693,8 +732,7 @@ describe('POST /api/booking schema-mismatch', () => {
 
   it('still answers success and sends the confirmation when the marks fail', async () => {
     baserowMock.createBaserowRow.mockResolvedValue({ ok: false, error: 'schema-mismatch', rowId: 42 })
-    calendarMock.markBookingLeadNotStored.mockResolvedValue({ ok: false, error: 'unauthorized' })
-    calendarMock.storeBookingLeadRowId.mockResolvedValue({ ok: false, error: 'request-failed', status: 500 })
+    calendarMock.patchBookingPrivateProperties.mockResolvedValue({ ok: false, error: 'unauthorized' })
 
     const response = await POST(request(bookingBody()))
 
@@ -704,6 +742,5 @@ describe('POST /api/booking schema-mismatch', () => {
     const logged = errorSpy.mock.calls.map((call) => String(call[0])).join('\n')
     expect(logged).toContain('[booking] lead not stored: baserow schema-mismatch')
     expect(logged).toContain('[booking] lead not stored: calendar events patch unauthorized')
-    expect(logged).toContain('[booking] lead row id not stored: calendar events patch request-failed status=500')
   })
 })

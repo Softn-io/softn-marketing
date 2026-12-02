@@ -1,7 +1,12 @@
-import { checkRateLimit, trustedClientIp, type RateLimitFailure, type RateLimitPolicy } from '@/lib/security/rateLimit'
-import { isSameOriginRequest } from '@/lib/http/guard'
+import { guardReadRequest } from '@/lib/http/guard'
+import { errorJson } from '@/lib/http/response'
+import { type RateLimitPolicy } from '@/lib/security/rateLimit'
 import { readContactAltcha } from '@/lib/contact/altcha'
-import { CONTACT_CHALLENGE_RATE_LIMIT_MAX_REQUESTS, CONTACT_RATE_LIMIT_WINDOW_MS } from '@/schemas/contactLimits'
+import {
+  CONTACT_CHALLENGE_RATE_LIMIT_MAX_REQUESTS,
+  CONTACT_RATE_LIMIT_WINDOW_MS,
+  type ContactErrorCode,
+} from '@/schemas/contactLimits'
 
 /** The plugin signs with `node:crypto`, so this route runs on the Node.js runtime. */
 export const runtime = 'nodejs'
@@ -19,15 +24,8 @@ const CONTACT_CHALLENGE_RATE_LIMIT_POLICY: RateLimitPolicy = {
   maxRequests: CONTACT_CHALLENGE_RATE_LIMIT_MAX_REQUESTS,
 }
 
-/** Diagnostic detail of a rate-limit store failure: the code, plus the store status when one answered. */
-const rateLimitFailureDetail = (failure: RateLimitFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
-
-const json = (body: unknown, status: number): Response =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
+/** Answers one failure with this surface's own code union. */
+const fail = errorJson<ContactErrorCode>
 
 /**
  * Serves one signed Altcha challenge to the anti-bot widget of the contact form.
@@ -41,19 +39,19 @@ const json = (body: unknown, status: number): Response =>
  * @returns The challenge as JSON, or `{ error }` with 403 or 503.
  */
 export const GET = async (request: Request): Promise<Response> => {
-  if (!isSameOriginRequest(request)) return json({ error: 'invalid' }, 403)
-
-  const limit = await checkRateLimit(trustedClientIp(request), CONTACT_CHALLENGE_RATE_LIMIT_POLICY)
-  if (!limit.ok) {
-    console.error(`[contact] challenge unavailable: rate-limit ${rateLimitFailureDetail(limit)}`)
-    return json({ error: 'unavailable' }, 503)
+  const guarded = await guardReadRequest(request, CONTACT_CHALLENGE_RATE_LIMIT_POLICY)
+  if (!guarded.ok) {
+    // Only a failed store is worth a line: a refusal is the caller's own doing.
+    if (guarded.detail !== undefined) {
+      console.error(`[contact] challenge unavailable: rate-limit ${guarded.detail}`)
+    }
+    return fail(guarded.error, guarded.status)
   }
-  if (limit.data === 'limited') return json({ error: 'rate-limited' }, 429)
 
   const altcha = await readContactAltcha()
   if (altcha === null) {
     console.error('[contact] challenge unavailable: altcha key-unset')
-    return json({ error: 'unavailable' }, 503)
+    return fail('unavailable', 503)
   }
 
   return altcha.plugin.challengeHandler(request)

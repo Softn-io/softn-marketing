@@ -14,16 +14,13 @@
  * personal is stored: the key is the random challenge identifier and the value is a constant.
  */
 
-import { z } from 'zod'
 import type { Store } from 'altcha-lib/frameworks/types'
-import { readEnv, type Env } from '@/lib/env/env'
+import { readEnvValue } from '@/lib/env/env'
+import { readUpstashConfig, runPipeline, type UpstashCommand, type UpstashConfig } from '@/lib/upstash/client'
 import { CONTACT_ALTCHA_TTL_SECONDS } from '@/schemas/contactLimits'
 
 /** Namespace of the challenge keys inside the shared Redis database. */
 const STORE_KEY_PREFIX = 'contact:altcha:'
-
-/** Upper bound on one store call: a slow store must not eat the route's time budget. */
-const STORE_TIMEOUT_MS = 1500
 
 /**
  * Message the store throws when it cannot answer.
@@ -33,11 +30,6 @@ const STORE_TIMEOUT_MS = 1500
  * carries no key, no identifier and no submitted value.
  */
 export const CONTACT_REPLAY_STORE_UNAVAILABLE = 'contact replay store unavailable'
-
-/** Answer of one store command: the Redis result, or the error Redis rejected it with. */
-const StoreCommandResponseSchema = z.tuple([
-  z.union([z.object({ result: z.string().nullable() }), z.object({ error: z.string() })]),
-])
 
 /**
  * Best-effort in-memory claims, used outside production when the shared store is not configured.
@@ -58,23 +50,18 @@ const pruneMemoryClaims = (now: number): void => {
 }
 
 /** Reads the store configuration, or `null` when this deployment has none. */
-const storeConfigurationOf = (): { url: string; token: string } | null => {
-  let environment: Env
-  try {
-    environment = readEnv()
-  } catch {
-    throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
-  }
+const storeConfigurationOf = (): UpstashConfig | null => {
+  const configuration = readUpstashConfig()
+  // A malformed environment is not an unconfigured store: the claim cannot be written, fail closed.
+  if (!configuration.ok) throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
 
-  const url = environment.UPSTASH_REDIS_REST_URL
-  const token = environment.UPSTASH_REDIS_REST_TOKEN
-  if (url === undefined || token === undefined) {
+  if (configuration.data === null) {
     // A per-instance claim cannot prevent a replay across instances: production fails closed.
-    if (environment.NODE_ENV === 'production') throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
+    if (readEnvValue('NODE_ENV') === 'production') throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
     return null
   }
 
-  return { url, token }
+  return configuration.data
 }
 
 /**
@@ -84,41 +71,19 @@ const storeConfigurationOf = (): { url: string; token: string } | null => {
  * — throws {@link CONTACT_REPLAY_STORE_UNAVAILABLE}: the caller then refuses the submission rather
  * than accepting a payload whose claim was never written.
  */
-const runStoreCommand = async (command: readonly (string | number)[]): Promise<string | null> => {
+const runStoreCommand = async (command: UpstashCommand): Promise<string | null> => {
   const configuration = storeConfigurationOf()
   if (configuration === null) throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
 
-  try {
-    const response = await fetch(`${configuration.url}/pipeline`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${configuration.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify([command]),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(STORE_TIMEOUT_MS),
-    })
+  const answers = await runPipeline([command])
+  if (!answers.ok) throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
 
-    if (!response.ok) throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
+  const [answer] = answers.data
+  if (answer === undefined || 'error' in answer) throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
+  // `GET` answers the stored string or `null`; anything else is a shape this store never wrote.
+  if (answer.result !== null && typeof answer.result !== 'string') throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
 
-    let payload: unknown
-    try {
-      payload = await response.json()
-    } catch {
-      throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
-    }
-
-    const parsed = StoreCommandResponseSchema.safeParse(payload)
-    if (!parsed.success) throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
-
-    const [answer] = parsed.data
-    if ('error' in answer) throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
-
-    return answer.result
-  } catch {
-    throw new Error(CONTACT_REPLAY_STORE_UNAVAILABLE)
-  }
+  return answer.result
 }
 
 /**
