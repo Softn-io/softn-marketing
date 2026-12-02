@@ -104,18 +104,12 @@ const scrollToSection = async (page: Page, id: SectionId): Promise<void> => {
 }
 
 /**
- * Scrolls the hero CTA fully above the viewport, waits for the header CTA to be revealed, then waits
- * for the `sn-pop` reveal to have landed (`opacity: 1`, no `translate`, no `scale`), so the button is
- * clickable and its box is at rest.
+ * Waits for the `sn-pop` reveal to have landed (`opacity: 1`, no `translate`, no `scale`). The reveal
+ * runs on `--softn-duration-sheet-drawer` (350 ms) and the wrapper's painted box is scaled during it,
+ * so anything read straight after the state flip measures a mid-animation box.
  */
-const revealHeaderCta = async (page: Page): Promise<void> => {
-  await page.evaluate((id) => {
-    const el = document.getElementById(id)
-    if (el === null) throw new Error('hero CTA missing')
-    window.scrollTo(0, window.scrollY + el.getBoundingClientRect().bottom + 40)
-  }, HERO_CTA_ID)
-  await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'visible')
-  await expect
+const awaitHeaderCtaRevealLanded = (page: Page): Promise<void> =>
+  expect
     .poll(
       () =>
         page.locator('header [data-state]').evaluate((el) => {
@@ -125,6 +119,19 @@ const revealHeaderCta = async (page: Page): Promise<void> => {
       { message: 'the sn-pop reveal must settle at rest: opaque, unoffset, unscaled' },
     )
     .toBe('1|none|none')
+
+/**
+ * Scrolls the hero CTA fully above the viewport, waits for the header CTA to be revealed, then waits
+ * for the `sn-pop` reveal to have landed, so the button is clickable and its box is at rest.
+ */
+const revealHeaderCta = async (page: Page): Promise<void> => {
+  await page.evaluate((id) => {
+    const el = document.getElementById(id)
+    if (el === null) throw new Error('hero CTA missing')
+    window.scrollTo(0, window.scrollY + el.getBoundingClientRect().bottom + 40)
+  }, HERO_CTA_ID)
+  await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'visible')
+  await awaitHeaderCtaRevealLanded(page)
 }
 
 test.describe('url hash: scroll sync and booking links (issue #118)', () => {
@@ -217,9 +224,20 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
       await expect(page).toHaveURL(/#services$/)
 
       // A booking button is a real fragment navigation again: the page scrolls to the section.
-      // The hero CTA is far above the viewport now, so the header CTA is already revealed.
+      // The hero CTA is far above the viewport now, so the header CTA is already revealed; the reveal
+      // has to have landed before the click reads the wrapper's box.
       await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'visible')
-      await headerCta(page).click()
+      await awaitHeaderCtaRevealLanded(page)
+      /*
+       * `scroll: 'none'`: the click must not move the page. The CTA sits inside the sticky header, at
+       * the top of the viewport, inside the `scroll-padding-top` band the stylesheet keeps clear for
+       * the header — so the action's own scroll-into-view treats it as out of view and re-centers it,
+       * a ~400 px scroll back up. That brings the hero CTA on screen again, ScrollRevealCta hides the
+       * header CTA again, and the click, retried against an invisible target, could only end on the
+       * test timeout. The reader's position is this test's premise, so the click is taken where the
+       * button is painted.
+       */
+      await headerCta(page).click({ scroll: 'none' })
       await expect(page).toHaveURL(/#assistant$/)
       await expectSectionInView(page, SECTION_IDS.agent)
       await expect(consentAccept(page)).toBeVisible()
