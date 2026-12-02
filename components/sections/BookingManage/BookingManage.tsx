@@ -74,6 +74,101 @@ const ERROR_MESSAGES: Readonly<Record<BookingManageErrorCode, string>> = {
 /** Values every locale message may need besides the contact link. */
 const MESSAGE_VALUES = { hours: String(BOOKING_RULES.rescheduleNoticeHours) } as const
 
+/** Values a view's copy interpolates. */
+type BookingManageCopyContext = {
+  /** Label of the appointment the page currently holds, or `null` when it was never read. */
+  readonly currentSlotLabel: string | null
+  /** True when the visitor cancelled from this page, false on a page loaded already cancelled. */
+  readonly justCancelled: boolean
+}
+
+/** Copy of one view: what its eyebrow, heading and lead read, and how its result is announced. */
+type BookingManageCopy = {
+  /** Eyebrow above the heading. */
+  readonly eyebrow: string
+  /** Tone class of the eyebrow, as the stylesheet exposes it. */
+  readonly tone: string | undefined
+  /** Single `h1` of the view. */
+  readonly heading: string
+  /** Lead paragraph, or `null` when the view reads none. */
+  readonly lead: string | null
+  /** True when the lead reports the outcome of an action and must be announced as a status. */
+  readonly liveStatus: boolean
+}
+
+/**
+ * Copy every view renders, one entry per view.
+ *
+ * The record is exhaustive, so a new view declares its five fields here instead of adding a branch
+ * to a chain; the label of the appointment always comes from the context, so every view reads the
+ * one the page holds after a reschedule.
+ */
+const VIEW_COPY: Readonly<Record<BookingManageView, (context: BookingManageCopyContext) => BookingManageCopy>> = {
+  overview: () => ({
+    eyebrow: bookingManage.eyebrow.overview,
+    tone: styles['eyebrow-tertiary'],
+    heading: bookingManage.title,
+    lead: bookingManage.intro,
+    liveStatus: false,
+  }),
+  chooser: () => ({
+    eyebrow: bookingManage.eyebrow.reschedule,
+    tone: styles['eyebrow-tertiary'],
+    heading: bookingManage.reschedule.chooser.title,
+    lead: null,
+    liveStatus: false,
+  }),
+  cancel: ({ currentSlotLabel }) => ({
+    eyebrow: bookingManage.eyebrow.cancel,
+    tone: styles['eyebrow-tertiary'],
+    heading: interpolate(bookingManage.cancel.confirm.question, { slot: currentSlotLabel ?? '' }),
+    lead: null,
+    liveStatus: false,
+  }),
+  moved: ({ currentSlotLabel }) => ({
+    eyebrow: bookingManage.eyebrow.moved,
+    tone: styles['eyebrow-brand'],
+    heading: bookingManage.reschedule.success.title,
+    lead: interpolate(bookingManage.reschedule.success.message, { slot: currentSlotLabel ?? '' }),
+    liveStatus: true,
+  }),
+  cancelled: ({ justCancelled }) => ({
+    eyebrow: bookingManage.eyebrow.cancelled,
+    tone: styles['eyebrow-tertiary'],
+    heading: justCancelled ? bookingManage.cancel.success.title : bookingManage.states.cancelled.title,
+    lead: justCancelled ? bookingManage.cancel.success.message : bookingManage.states.cancelled.message,
+    liveStatus: justCancelled,
+  }),
+  late: () => ({
+    eyebrow: bookingManage.eyebrow.overview,
+    tone: styles['eyebrow-tertiary'],
+    heading: bookingManage.states.late.title,
+    lead: bookingManage.states.late.message,
+    liveStatus: false,
+  }),
+  started: () => ({
+    eyebrow: bookingManage.eyebrow.overview,
+    tone: styles['eyebrow-tertiary'],
+    heading: bookingManage.states.started.title,
+    lead: bookingManage.states.started.message,
+    liveStatus: false,
+  }),
+  invalid: () => ({
+    eyebrow: bookingManage.eyebrow.overview,
+    tone: styles['eyebrow-tertiary'],
+    heading: bookingManage.states.invalid.title,
+    lead: bookingManage.states.invalid.message,
+    liveStatus: false,
+  }),
+  unavailable: () => ({
+    eyebrow: bookingManage.eyebrow.overview,
+    tone: styles['eyebrow-tertiary'],
+    heading: bookingManage.title,
+    lead: bookingManage.errors.unavailable,
+    liveStatus: false,
+  }),
+}
+
 /**
  * Renders one locale message, turning its `{contactLink}` placeholder into a real link.
  *
@@ -124,8 +219,8 @@ export const BookingManage = ({ token, state, slotLabel, retryHref }: BookingMan
   const [loadingSlots, setLoadingSlots] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [actionError, setActionError] = useState<BookingManageErrorCode | null>(null)
+  const [currentSlotLabel, setCurrentSlotLabel] = useState<string | null>(slotLabel ?? null)
   const [previousLabel, setPreviousLabel] = useState<string | null>(null)
-  const [movedLabel, setMovedLabel] = useState<string | null>(null)
   const [justCancelled, setJustCancelled] = useState(false)
 
   const headingRef = useRef<HTMLHeadingElement | null>(null)
@@ -211,10 +306,10 @@ export const BookingManage = ({ token, state, slotLabel, retryHref }: BookingMan
       return
     }
 
-    setPreviousLabel(slotLabel ?? null)
-    setMovedLabel(formatSlotLabel(pickedSlot, BOOKING_RULES))
+    setPreviousLabel(currentSlotLabel)
+    setCurrentSlotLabel(formatSlotLabel(pickedSlot, BOOKING_RULES))
     setView('moved')
-  }, [loadSlots, pickedSlot, postAction, slotLabel, token])
+  }, [currentSlotLabel, loadSlots, pickedSlot, postAction, token])
 
   const confirmCancel = useCallback(async (): Promise<void> => {
     const result = await postAction({
@@ -250,66 +345,15 @@ export const BookingManage = ({ token, state, slotLabel, retryHref }: BookingMan
   const days = useMemo(() => groupSlotsByDay(slots ?? [], BOOKING_RULES), [slots])
   const pickedDayLongLabel = pickedDay === null ? '' : formatBookingDayLongLabel(pickedDay, BOOKING_RULES)
 
-  const currentLabel = view === 'moved' ? (movedLabel ?? slotLabel) : slotLabel
-
-  const eyebrow =
-    view === 'chooser'
-      ? bookingManage.eyebrow.reschedule
-      : view === 'cancel'
-        ? bookingManage.eyebrow.cancel
-        : view === 'moved'
-          ? bookingManage.eyebrow.moved
-          : view === 'cancelled'
-            ? bookingManage.eyebrow.cancelled
-            : bookingManage.eyebrow.overview
-
-  const eyebrowTone = view === 'moved' ? styles['eyebrow-brand'] : styles['eyebrow-tertiary']
-
-  const heading =
-    view === 'chooser'
-      ? bookingManage.reschedule.chooser.title
-      : view === 'cancel'
-        ? interpolate(bookingManage.cancel.confirm.question, { slot: slotLabel ?? '' })
-        : view === 'moved'
-          ? bookingManage.reschedule.success.title
-          : view === 'cancelled'
-            ? justCancelled
-              ? bookingManage.cancel.success.title
-              : bookingManage.states.cancelled.title
-            : view === 'late'
-              ? bookingManage.states.late.title
-              : view === 'started'
-                ? bookingManage.states.started.title
-                : view === 'invalid'
-                  ? bookingManage.states.invalid.title
-                  : bookingManage.title
-
-  const lead =
-    view === 'overview'
-      ? bookingManage.intro
-      : view === 'moved'
-        ? interpolate(bookingManage.reschedule.success.message, { slot: movedLabel ?? '' })
-        : view === 'cancelled'
-          ? justCancelled
-            ? bookingManage.cancel.success.message
-            : bookingManage.states.cancelled.message
-          : view === 'late'
-            ? bookingManage.states.late.message
-            : view === 'started'
-              ? bookingManage.states.started.message
-              : view === 'invalid'
-                ? bookingManage.states.invalid.message
-                : view === 'unavailable'
-                  ? bookingManage.errors.unavailable
-                  : null
+  const copy = VIEW_COPY[view]({ currentSlotLabel, justCancelled })
 
   const recap =
-    slotLabel === undefined ? null : (
+    currentSlotLabel === null ? null : (
       <dl className={styles.recap}>
         <div className={styles.recapRow}>
           <dt className={`${styles.recapLabel} text-caption uppercase`}>{bookingManage.recap.date}</dt>
           <dd className={styles.recapValue}>
-            <span className={view === 'cancelled' ? styles.recapStruck : undefined}>{currentLabel}</span>
+            <span className={view === 'cancelled' ? styles.recapStruck : undefined}>{currentSlotLabel}</span>
             {previousLabel === null ? null : <span className={styles.recapPrevious}>{previousLabel}</span>}
           </dd>
         </div>
@@ -336,16 +380,16 @@ export const BookingManage = ({ token, state, slotLabel, retryHref }: BookingMan
     <main id={SECTION_IDS.main} className={styles.main}>
       <div className={styles.column}>
         <div className={styles.intro}>
-          <p className={`${styles.eyebrow} ${eyebrowTone} text-caption uppercase`}>{eyebrow}</p>
+          <p className={`${styles.eyebrow} ${copy.tone} text-caption uppercase`}>{copy.eyebrow}</p>
           <h1 ref={headingRef} tabIndex={-1} className={`${styles.title} font-display text-display-md text-foreground`}>
-            {heading}
+            {copy.heading}
           </h1>
-          {lead === null ? null : (
+          {copy.lead === null ? null : (
             <p
               className={`${styles.lead} text-body-md text-foreground-secondary`}
-              role={view === 'moved' || (view === 'cancelled' && justCancelled) ? 'status' : undefined}
+              role={copy.liveStatus ? 'status' : undefined}
             >
-              <ManageMessage template={lead} />
+              <ManageMessage template={copy.lead} />
             </p>
           )}
         </div>
@@ -399,7 +443,7 @@ export const BookingManage = ({ token, state, slotLabel, retryHref }: BookingMan
                   <p className={`${styles.summary} text-body-md text-foreground-secondary`}>
                     <ManageMessage
                       template={bookingManage.reschedule.confirm.summary}
-                      values={{ slot: slotLabel ?? '', newSlot: formatSlotLabel(pickedSlot, BOOKING_RULES) }}
+                      values={{ slot: currentSlotLabel ?? '', newSlot: formatSlotLabel(pickedSlot, BOOKING_RULES) }}
                     />
                   </p>
                 )}

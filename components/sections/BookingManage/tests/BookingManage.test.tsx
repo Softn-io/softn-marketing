@@ -174,6 +174,49 @@ describe('BookingManage reschedule', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(bookingManage.reschedule.chooser.title)
   })
 
+  it('asks about the moved slot after a reschedule, not the one the page was rendered with', async () => {
+    renderManage()
+
+    await chooseTime()
+    fireEvent.click(screen.getByRole('button', { name: bookingManage.reschedule.confirm.submit }))
+    await screen.findByRole('heading', { name: bookingManage.reschedule.success.title })
+
+    const movedLabel = formatSlotLabel({ start: SLOTS[1].start, end: SLOTS[1].end }, BOOKING_RULES)
+
+    // The cancellation names the appointment the visitor now holds, and the recap still carries the
+    // original slot as the previous one.
+    fireEvent.click(screen.getByRole('button', { name: bookingManage.cancel.action }))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      bookingManage.cancel.confirm.question.replace('{slot}', movedLabel),
+    )
+    expect(screen.getByText(movedLabel)).toBeTruthy()
+    expect(screen.getByText(CURRENT_LABEL)).toBeTruthy()
+  })
+
+  it('summarises a second move from the slot it actually came from', async () => {
+    renderManage()
+
+    await chooseTime()
+    fireEvent.click(screen.getByRole('button', { name: bookingManage.reschedule.confirm.submit }))
+    await screen.findByRole('heading', { name: bookingManage.reschedule.success.title })
+
+    const firstMove = formatSlotLabel({ start: SLOTS[1].start, end: SLOTS[1].end }, BOOKING_RULES)
+
+    fireEvent.click(screen.getByRole('button', { name: bookingManage.reschedule.changeAgain }))
+    const dayGroup = await screen.findByRole('group', { name: bookingManage.reschedule.chooser.dayLabel })
+    await within(dayGroup).findAllByRole('button')
+    fireEvent.click(screen.getByRole('button', { name: '09:30' }))
+
+    // The summary starts from the slot the appointment holds now, never from the original one.
+    expect(
+      screen.getByText(
+        bookingManage.reschedule.confirm.summary
+          .replace('{slot}', firstMove)
+          .replace('{newSlot}', 'mardi 3 novembre à 09:30'),
+      ),
+    ).toBeTruthy()
+  })
+
   it('maps our rate limit to its own copy', async () => {
     answerManage(() => jsonResponse({ error: 'rate-limited' }, 429))
     renderManage()
