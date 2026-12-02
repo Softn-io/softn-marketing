@@ -360,7 +360,10 @@ test.describe('contact form submission', () => {
     expect(String(body.altcha ?? '').length).toBeGreaterThan(0)
     expect(Number(body.renderedAt)).toBeGreaterThan(0)
     // Evidence of the captured body for the report.
-    testInfo.attach('submission-body.json', { body: JSON.stringify(body, null, 2), contentType: 'application/json' })
+    await testInfo.attach('submission-body.json', {
+      body: JSON.stringify(body, null, 2),
+      contentType: 'application/json',
+    })
   })
 
   test('resets the widget after a refused submission, and the retry carries a fresh payload', async ({ page }) => {

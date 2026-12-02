@@ -25,11 +25,23 @@ const eslintConfig = defineConfig([
       'func-style': ['error', 'expression'],
     },
   },
-  // Playwright names its fixture callback `use`, which `react-hooks/rules-of-hooks` reads as a React hook; `e2e/` holds no React code.
+  // `e2e/` holds no React code: Playwright's `use` fixture callback trips
+  // `react-hooks/rules-of-hooks`, so the rule is off. `no-floating-promises` needs type
+  // information, so `projectService` gives the parser the same view of the sources as the editor,
+  // resolved from the root `tsconfig.json` (which includes `e2e/`). The type-aware setup is scoped
+  // to `e2e/` on purpose: the rest of the lint stays syntactic.
   {
     files: ['e2e/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
     rules: {
       'react-hooks/rules-of-hooks': 'off',
+      // `ignoreVoid: false`: a deliberate `void somePromise` is reported too, not only a bare call.
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
     },
   },
   // Playwright specs go through `e2e/support/test`: see its header for the guard and the entry points.

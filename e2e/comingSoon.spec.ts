@@ -79,19 +79,17 @@ const EMAIL = 'mel@example.fr'
  * environment (`playwright.config.ts` blanks every provider key), and the Baserow origin is
  * hard-aborted in every test (see `guardBaserow`).
  */
-const mockWaitlistAction = (page: Page, result: unknown): void => {
-  void page.route('**/*', (route) => {
-    void (async () => {
-      const request = route.request()
-      if (request.method() !== 'POST' || (await request.headerValue('next-action')) === null) {
-        await route.fallback()
-        return
-      }
-      const response = await route.fetch()
-      const body = await response.text()
-      const patched = body.replace(/^1:\{.*$/m, `1:${JSON.stringify(result)}`)
-      await route.fulfill({ response, body: patched })
-    })()
+const mockWaitlistAction = async (page: Page, result: unknown): Promise<void> => {
+  await page.route('**/*', async (route) => {
+    const request = route.request()
+    if (request.method() !== 'POST' || (await request.headerValue('next-action')) === null) {
+      await route.fallback()
+      return
+    }
+    const response = await route.fetch()
+    const body = await response.text()
+    const patched = body.replace(/^1:\{.*$/m, `1:${JSON.stringify(result)}`)
+    await route.fulfill({ response, body: patched })
   })
 }
 
@@ -126,13 +124,13 @@ const isBaserowRequest = (url: string): boolean => {
  * server-side calls are not interceptable by `page.route`, which is why `playwright.config.ts`
  * blanks every provider key on the test server.
  */
-const guardBaserow = (page: Page): string[] => {
+const guardBaserow = async (page: Page): Promise<string[]> => {
   const external: string[] = []
   page.on('request', (request) => {
     const { hostname } = new URL(request.url())
     if (hostname !== 'localhost' && !hostname.startsWith('127.')) external.push(request.url())
   })
-  for (const host of BASEROW_HOSTS) void page.route(`**://${host}/**`, (route) => route.abort())
+  for (const host of BASEROW_HOSTS) await page.route(`**://${host}/**`, (route) => route.abort())
   return external
 }
 
@@ -407,7 +405,7 @@ test.describe('coming-soon: indexed metadata', () => {
 
 test.describe('coming-soon: waitlist form', () => {
   test.beforeEach(async ({ page }) => {
-    guardBaserow(page)
+    await guardBaserow(page)
     // The clock is installed *before* navigation so the form's `startedAt` ref (written on
     // hydration) and the anti-spam delay are both deterministic: `runFor` simulates the seconds a
     // visitor would spend, no real sleeps.
@@ -546,7 +544,7 @@ test.describe('coming-soon: waitlist form', () => {
   })
 
   test('a mocked Server Action success interpolates the submitted e-mail in the success message', async ({ page }) => {
-    mockWaitlistAction(page, { ok: true })
+    await mockWaitlistAction(page, { ok: true })
 
     await emailField(page).fill(EMAIL)
     await page.clock.runFor(WAITLIST_MIN_DELAY_MS + 1000)
@@ -561,7 +559,7 @@ test.describe('coming-soon: waitlist form', () => {
   })
 
   test('a markup-like submitted address renders as bold text, never as HTML', async ({ page }) => {
-    mockWaitlistAction(page, { ok: true })
+    await mockWaitlistAction(page, { ok: true })
 
     // The address carries real markup characters; the client-side pattern still accepts it.
     const address = '<b>x</b>@example.fr'
@@ -578,7 +576,7 @@ test.describe('coming-soon: waitlist form', () => {
   })
 
   test('the bold address uses a package weight token and adds no other raw value', async ({ page }) => {
-    mockWaitlistAction(page, { ok: true })
+    await mockWaitlistAction(page, { ok: true })
 
     await emailField(page).fill(EMAIL)
     await page.clock.runFor(WAITLIST_MIN_DELAY_MS + 1000)
@@ -658,7 +656,7 @@ test.describe('coming-soon: waitlist form', () => {
   })
 
   test('a mocked Baserow failure surfaces the generic server error and keeps the form', async ({ page }) => {
-    mockWaitlistAction(page, { ok: false, error: 'server' })
+    await mockWaitlistAction(page, { ok: false, error: 'server' })
 
     await emailField(page).fill(EMAIL)
     await page.clock.runFor(WAITLIST_MIN_DELAY_MS + 1000)
@@ -683,7 +681,7 @@ test.describe('coming-soon: the real Server Action without a Baserow environment
    * if the environment changed under it.
    */
   test('the missing Baserow environment surfaces the generic server error, with no Baserow call', async ({ page }) => {
-    const external = guardBaserow(page)
+    const external = await guardBaserow(page)
     await page.clock.install({ time: new Date('2026-10-24T12:00:00Z') })
     await page.goto('/')
     await expect(emailField(page)).toBeVisible()
@@ -703,8 +701,8 @@ test.describe('coming-soon: keyboard-only journey', () => {
   test('every control is reachable with Tab alone, Enter submits and the focus ring stays visible', async ({
     page,
   }) => {
-    guardBaserow(page)
-    mockWaitlistAction(page, { ok: true })
+    await guardBaserow(page)
+    await mockWaitlistAction(page, { ok: true })
     await page.clock.install({ time: new Date('2026-10-24T12:00:00Z') })
     await page.goto('/')
     await expect(page.getByRole('banner')).toBeVisible()
@@ -747,7 +745,7 @@ test.describe('coming-soon: keyboard-only journey', () => {
   })
 
   test('the wordmark link shows the site focus ring on keyboard focus', async ({ page }) => {
-    guardBaserow(page)
+    await guardBaserow(page)
     await gotoWithTheme(page, 'dark')
     await expect(page.getByRole('banner')).toBeVisible()
 
@@ -785,7 +783,7 @@ test.describe('coming-soon: keyboard-only journey', () => {
 
 test.describe('coming-soon: reduced motion', () => {
   test('no infinite animation runs when motion is reduced', async ({ page }) => {
-    guardBaserow(page)
+    await guardBaserow(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
     await expect(page.getByRole('banner')).toBeVisible()
@@ -1176,10 +1174,10 @@ test.describe('coming-soon: axe on the success state (WCAG 2.1 AA)', () => {
 
   for (const scheme of SCHEMES) {
     test(`clean in the ${scheme} theme after a successful signup, bold address included`, async ({ page }) => {
-      guardBaserow(page)
+      await guardBaserow(page)
       await page.clock.install({ time: new Date('2026-10-24T12:00:00Z') })
       await gotoWithTheme(page, scheme)
-      mockWaitlistAction(page, { ok: true })
+      await mockWaitlistAction(page, { ok: true })
       await expect(emailField(page)).toBeVisible()
 
       await emailField(page).fill(EMAIL)
@@ -1253,7 +1251,7 @@ test.describe('coming-soon: axe on the success state (WCAG 2.1 AA)', () => {
 
 test.describe('coming-soon: consent and privacy', () => {
   test('no third-party request before consent, and never the Baserow host', async ({ page }) => {
-    const external = guardBaserow(page)
+    const external = await guardBaserow(page)
     await page.goto('/')
     await expect(page.getByRole('banner')).toBeVisible()
     await awaitFonts(page)

@@ -74,8 +74,8 @@ const storedAudience = async (page: Page): Promise<boolean | null> => {
 }
 
 /** Seeds a consent record before any page script runs. */
-const seedConsent = (page: Page, record: Record<string, unknown>): void => {
-  page.addInitScript(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), {
+const seedConsent = async (page: Page, record: Record<string, unknown>): Promise<void> => {
+  await page.addInitScript(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), {
     key: STORAGE_KEY,
     value: record,
   })
@@ -162,8 +162,8 @@ const tabUntilFocused = async (page: Page, name: string, maxTabs = 80): Promise<
 }
 
 /** Installs a layout-shift recorder before any script runs (Chromium only). */
-const recordLayoutShifts = (page: Page): void => {
-  page.addInitScript(() => {
+const recordLayoutShifts = async (page: Page): Promise<void> => {
+  await page.addInitScript(() => {
     const entries: number[] = []
     Reflect.set(window, '__clsEntries', entries)
     const isLayoutShift = (
@@ -203,7 +203,7 @@ test.describe('cookie consent — banner presence and storage', () => {
   })
 
   test('hides the banner when a valid record is pre-seeded', async ({ page }) => {
-    seedConsent(page, recordDated(false, 0))
+    await seedConsent(page, recordDated(false, 0))
     await page.goto('/')
     await page.waitForLoadState('networkidle')
     await expect(banner(page)).toHaveCount(0)
@@ -249,7 +249,7 @@ test.describe('cookie consent — banner presence and storage', () => {
       if (typeof seeded === 'string') {
         await page.evaluate(([key, raw]) => localStorage.setItem(key, raw as string), [STORAGE_KEY, seeded] as const)
       } else {
-        seedConsent(page, seeded as Record<string, unknown>)
+        await seedConsent(page, seeded as Record<string, unknown>)
       }
       await page.reload()
       await expect(banner(page), name).toBeVisible()
@@ -297,7 +297,7 @@ test.describe('cookie consent — preferences dialog', () => {
     await expect(dialogSwitch(page)).toHaveAttribute('aria-checked', 'false')
     await page.keyboard.press('Escape')
 
-    seedConsent(page, recordDated(true, 0))
+    await seedConsent(page, recordDated(true, 0))
     await page.goto('/')
     await expect(banner(page)).toHaveCount(0)
     await footerCookieButton(page).click()
@@ -348,7 +348,7 @@ test.describe('cookie consent — lazy dialog (issue #23, revision 2)', () => {
   })
 
   test('the footer request loads the dialog lazily too, and Escape still returns focus', async ({ page }) => {
-    seedConsent(page, recordDated(false, 0))
+    await seedConsent(page, recordDated(false, 0))
     await page.goto('/')
     await page.waitForLoadState('networkidle')
     await expect.poll(() => baseUiChunkHits(page)).toEqual([])
@@ -364,8 +364,8 @@ test.describe('cookie consent — lazy dialog (issue #23, revision 2)', () => {
 })
 
 test.describe('cookie consent — booking manage page footer (L1)', () => {
-  test.beforeEach(({ page }) => {
-    seedConsent(page, recordDated(false, 0))
+  test.beforeEach(async ({ page }) => {
+    await seedConsent(page, recordDated(false, 0))
   })
 
   test('Gérer mes cookies opens the dialog from the manage page footer and keeps focus on return', async ({ page }) => {
@@ -389,7 +389,7 @@ test.describe('cookie consent — booking manage page footer (L1)', () => {
 test.describe('cookie consent — footer control', () => {
   for (const route of ['/', '/preview', '/politique-de-cookies']) {
     test(`Gérer mes cookies opens the dialog on ${route} and keeps focus on return (Escape)`, async ({ page }) => {
-      seedConsent(page, recordDated(false, 0))
+      await seedConsent(page, recordDated(false, 0))
       await page.goto(route)
       await page.waitForLoadState('networkidle')
       await expect(banner(page)).toHaveCount(0)
@@ -404,7 +404,7 @@ test.describe('cookie consent — footer control', () => {
   }
 
   test('closing with the close button returns focus to the footer button', async ({ page }) => {
-    seedConsent(page, recordDated(false, 0))
+    await seedConsent(page, recordDated(false, 0))
     await page.goto('/')
     await page.waitForLoadState('networkidle')
     await footerCookieButton(page).click()
@@ -477,7 +477,7 @@ test.describe('cookie consent — no cookie, no third party', () => {
 
 test.describe('cookie consent — layout', () => {
   test('the banner covers only part of the page and causes no layout shift', async ({ page }) => {
-    recordLayoutShifts(page)
+    await recordLayoutShifts(page)
     await page.goto('/')
     await expect(banner(page)).toBeVisible()
     await page.waitForTimeout(600)

@@ -109,8 +109,8 @@ const expectSilent = async (page: Page, hits: UmamiHit[]): Promise<void> => {
 }
 
 /** Seeds a valid consent record before any page script runs. */
-const seedConsent = (page: Page, audience: boolean): void => {
-  page.addInitScript(
+const seedConsent = async (page: Page, audience: boolean): Promise<void> => {
+  await page.addInitScript(
     ({ key, version, audience: choice }) =>
       localStorage.setItem(key, JSON.stringify({ version, audience: choice, decidedAt: new Date().toISOString() })),
     { key: CONSENT_STORAGE_KEY, version: CONSENT_SCHEMA_VERSION, audience },
@@ -165,7 +165,7 @@ test.describe('Umami behind consent (issue #24)', () => {
 
   test('the seeded record is a valid grant on its own (positive control of the seed)', async ({ page }) => {
     const hits = await stubUmami(page)
-    seedConsent(page, true)
+    await seedConsent(page, true)
 
     await page.goto('/')
     await expect(page.locator(`head script[src="${UMAMI_TRACKER_SRC}"]`)).toHaveCount(1)
@@ -211,7 +211,7 @@ test.describe('Umami behind consent (issue #24)', () => {
 
   test('never loads Umami on the booking manage page, even with consent granted', async ({ page }) => {
     const hits = await stubUmami(page)
-    seedConsent(page, true)
+    await seedConsent(page, true)
 
     await page.goto('/rendez-vous/not-a-real-token')
     // The invalid-token state is the page's own web-first signal: it rendered server-side from the
@@ -222,7 +222,7 @@ test.describe('Umami behind consent (issue #24)', () => {
 
   test('never loads Umami on the preview page, even with consent granted', async ({ page }) => {
     const hits = await stubUmami(page)
-    seedConsent(page, true)
+    await seedConsent(page, true)
 
     await page.goto('/preview')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -355,7 +355,7 @@ test.describe('Umami behind consent (issue #24)', () => {
 
   test.describe('data-umami-block placement (issue #24, accessibility)', () => {
     test('the Agent wrapper is an inert div: no role, no tab stop, section structure unchanged', async ({ page }) => {
-      seedConsent(page, false)
+      await seedConsent(page, false)
       await page.goto('/preview')
 
       const agentSection = page.locator(`section#${SECTION_IDS.agent}`)
@@ -391,7 +391,7 @@ test.describe('Umami behind consent (issue #24)', () => {
     })
 
     test('the ContactScreen attribute adds no landmark and keeps the form reachable', async ({ page }) => {
-      seedConsent(page, false)
+      await seedConsent(page, false)
       await page.goto('/contact')
 
       const screen = page.locator('div[data-umami-block="contact"]')
@@ -408,7 +408,7 @@ test.describe('Umami behind consent (issue #24)', () => {
     })
 
     test('the waitlist root blocks the one form of the coming-soon page without taking focus', async ({ page }) => {
-      seedConsent(page, false)
+      await seedConsent(page, false)
       await page.goto('/')
 
       const block = page.locator('div[data-umami-block="waitlist"]')
