@@ -61,7 +61,7 @@ import {
   formatSlotLabel,
 } from '../lib/booking/labels'
 import { BOOKING_RULES } from '../lib/booking/rules'
-import { BOOKING_TYPING_DELAY_MS } from '../components/sections/Agent/hooks/useBookingFlow'
+import { BOOKING_TYPING_DELAY_MS } from '../components/sections/Agent/hooks/useScriptPacing'
 
 /**
  * Fills the placeholders of a locale template with the values the UI renders, so a
