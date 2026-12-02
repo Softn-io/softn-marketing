@@ -6,7 +6,7 @@ import { formatSlotLabel } from '@/lib/booking/labels'
 import { BOOKING_MANAGE_PATH, readBookingLinkSecret, verifyBookingManageToken } from '@/lib/booking/manageToken'
 import { BOOKING_RULES, manageRescheduleVerdict } from '@/lib/booking/rules'
 import { readSubjectTokenFromHeaderStore } from '@/lib/google/auth'
-import { readBookingEvent, type BookingEvent } from '@/lib/google/calendar'
+import { readBookingEvent, type BookingEvent } from '@/lib/google/events'
 import { bookingManage } from '@/locales/fr/bookingManage'
 
 /**

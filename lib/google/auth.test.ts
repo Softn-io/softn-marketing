@@ -178,7 +178,12 @@ describe('getAccessToken', () => {
 
     vi.stubEnv('GCP_PROJECT_NUMBER', 'not-a-number')
     vi.resetModules()
-    await expect(import('./auth')).rejects.toThrow('GCP_PROJECT_NUMBER')
+    // A malformed variable no longer throws at import: the chain answers not-configured instead.
+    const invalidProject = await import('./auth')
+    expect(await invalidProject.getAccessToken({ subjectToken: SUBJECT_TOKEN })).toEqual({
+      ok: false,
+      error: 'not-configured',
+    })
 
     expect(fetchMock).not.toHaveBeenCalled()
   })

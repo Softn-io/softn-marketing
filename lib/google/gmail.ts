@@ -18,12 +18,13 @@
  */
 
 import { z } from 'zod'
+import { isTimeoutError } from '@/lib/http/errors'
 import { readGoogleErrorReason } from './errorReason'
 import {
+  failureForStatus,
   getAccessToken,
   GOOGLE_GMAIL_SEND_SCOPES,
   GOOGLE_REQUEST_TIMEOUT_MS,
-  isGoogleTimeoutError,
   type GoogleFailure,
   type GoogleFailureCode,
 } from './auth'
@@ -44,10 +45,6 @@ export type GmailFailure = Omit<GoogleFailure, 'error'> & { readonly error: Goog
 
 /** Outcome of a Gmail call: its data, or a failure that carries no upstream detail. */
 export type GmailResult<T> = { readonly ok: true; readonly data: T } | GmailFailure
-
-/** Failure code of an error status: a refused credential is not the same as a broken call. */
-const failureForStatus = (status: number): GoogleFailureCode =>
-  status === 401 || status === 403 ? 'unauthorized' : 'request-failed'
 
 /** Arguments of {@link sendGmailMessage}. */
 export type SendGmailMessageInput = {
@@ -89,7 +86,7 @@ export const sendGmailMessage = async ({
       signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
-    return { ok: false, error: isGoogleTimeoutError(error) ? 'timeout' : 'request-failed' }
+    return { ok: false, error: isTimeoutError(error) ? 'timeout' : 'request-failed' }
   }
 
   if (!response.ok) {

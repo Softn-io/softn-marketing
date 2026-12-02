@@ -132,7 +132,7 @@ describe('queryBusyIntervals', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     const result = await queryBusyIntervals({
       timeMin: '2026-06-11T00:00:00Z',
@@ -158,7 +158,7 @@ describe('queryBusyIntervals', () => {
 
   it('reads a calendar without intervals as free', async () => {
     withToken(() => jsonResponse({ calendars: { 'melanie@softn.io': {} } }))
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: true,
@@ -168,7 +168,7 @@ describe('queryBusyIntervals', () => {
 
   it('fails closed when the calendar answers with an error of its own', async () => {
     withToken(() => jsonResponse({ calendars: { 'melanie@softn.io': { errors: [{ reason: 'notFound' }] } } }))
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -190,7 +190,7 @@ describe('queryBusyIntervals', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     const result = await queryBusyIntervals({
       timeMin: '2026-06-11T00:00:00Z',
@@ -217,7 +217,7 @@ describe('queryBusyIntervals', () => {
 
   it('asks one item when the owner calendar is the booking calendar', async () => {
     withToken(() => jsonResponse({ calendars: { 'melanie@softn.io': {} } }))
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: true,
@@ -242,7 +242,7 @@ describe('queryBusyIntervals', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -262,7 +262,7 @@ describe('queryBusyIntervals', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
       error: 'invalid-response',
@@ -279,7 +279,7 @@ describe('queryBusyIntervals', () => {
         },
       }),
     )
-    const again = await import('./calendar')
+    const again = await import('./busy')
     expect(await again.queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
       error: 'invalid-response',
@@ -288,7 +288,7 @@ describe('queryBusyIntervals', () => {
 
   it('fails closed when the answer does not hold the asked calendar', async () => {
     withToken(() => jsonResponse({ calendars: {} }))
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -298,7 +298,7 @@ describe('queryBusyIntervals', () => {
 
   it('keeps no reason from a failed answer whose body is not a Google error', async () => {
     withToken(() => new Response('not json at all', { status: 500 }))
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -309,7 +309,7 @@ describe('queryBusyIntervals', () => {
 
   it("keeps Google's machine-readable reason of a refused answer, message dropped", async () => {
     withToken(() => errorResponse('forbiddenForNonOrganizer'))
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -321,7 +321,7 @@ describe('queryBusyIntervals', () => {
 
   it('drops a reason whose shape is not that of a reason token', async () => {
     withToken(() => errorResponse('forbidden for non organizer'))
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -332,7 +332,7 @@ describe('queryBusyIntervals', () => {
 
   it('maps a refusal to unauthorized and a network failure to its own code', async () => {
     withToken(() => new Response('', { status: 403 }))
-    const forbidden = await import('./calendar')
+    const forbidden = await import('./busy')
     expect(await forbidden.queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
       error: 'unauthorized',
@@ -342,7 +342,7 @@ describe('queryBusyIntervals', () => {
     vi.resetModules()
     fetchMock.mockReset()
     fetchMock.mockRejectedValue(new DOMException('The operation timed out.', 'TimeoutError'))
-    const timedOut = await import('./calendar')
+    const timedOut = await import('./busy')
     expect(await timedOut.queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
       error: 'timeout',
@@ -358,7 +358,7 @@ describe('queryBusyIntervals', () => {
     vi.stubEnv('GCP_PROJECT_NUMBER', '')
     vi.stubEnv('GCP_WORKLOAD_IDENTITY_POOL_ID', '')
     vi.stubEnv('GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID', '')
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -382,7 +382,7 @@ describe('countBookedCallsPerDay', () => {
         ],
       }),
     )
-    const { countBookedCallsPerDay } = await import('./calendar')
+    const { countBookedCallsPerDay } = await import('./busy')
 
     const result = await countBookedCallsPerDay({
       rules: TEST_RULES,
@@ -405,7 +405,7 @@ describe('countBookedCallsPerDay', () => {
 
   it('refuses a truncated page instead of counting short', async () => {
     withToken(() => jsonResponse({ items: [{ start: { dateTime: '2026-06-11T07:30:00Z' } }], nextPageToken: 'more' }))
-    const { countBookedCallsPerDay } = await import('./calendar')
+    const { countBookedCallsPerDay } = await import('./busy')
 
     const result = await countBookedCallsPerDay({
       rules: TEST_RULES,
@@ -419,7 +419,7 @@ describe('countBookedCallsPerDay', () => {
 
   it('counts an empty window as zero calls', async () => {
     withToken(() => jsonResponse({}))
-    const { countBookedCallsPerDay } = await import('./calendar')
+    const { countBookedCallsPerDay } = await import('./busy')
 
     expect(
       await countBookedCallsPerDay({ rules: TEST_RULES, timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN }),
@@ -431,7 +431,7 @@ describe('countBookedCallsPerDay', () => {
 
   it('fails closed when an event carries an unreadable start', async () => {
     withToken(() => jsonResponse({ items: [{ start: { dateTime: 'not-a-date' } }] }))
-    const { countBookedCallsPerDay } = await import('./calendar')
+    const { countBookedCallsPerDay } = await import('./busy')
 
     expect(
       await countBookedCallsPerDay({ rules: TEST_RULES, timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN }),
@@ -465,7 +465,7 @@ describe('insertBookingEvent', () => {
 
   it('creates the event with its Meet link, its attendee and its guest, without emailing anybody', async () => {
     answerInserts()
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input())
 
@@ -516,7 +516,7 @@ describe('insertBookingEvent', () => {
         hangoutLink: 'https://meet.google.com/abc-defg-hij',
       }),
     )
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input())
 
@@ -533,7 +533,7 @@ describe('insertBookingEvent', () => {
   it('writes the event to the booking calendar, not to the owner calendar', async () => {
     vi.stubEnv('GOOGLE_CALENDAR_ID', 'abc123@group.calendar.google.com')
     answerInserts()
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input())
 
@@ -546,7 +546,7 @@ describe('insertBookingEvent', () => {
 
   it('never retries a rate-limited insert: a second event is not the answer to a lost one', async () => {
     withToken(() => errorResponse('rateLimitExceeded', 429))
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     expect(await insertBookingEvent(input())).toEqual({
       ok: false,
@@ -559,7 +559,7 @@ describe('insertBookingEvent', () => {
 
   it('fails closed on any other error status', async () => {
     withToken(() => new Response('not json at all', { status: 502 }))
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input())
 
@@ -568,7 +568,7 @@ describe('insertBookingEvent', () => {
 
   it('refuses to write when the event id could not be checked', async () => {
     withToken(() => jsonResponse({ id: 'unused' }))
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input({ slot: { start: 'not-a-date', end: 'not-a-date' } }))
 
@@ -610,7 +610,7 @@ describe('insertBookingEvent on a held event id', () => {
   it('walks past a cancelled event of the same slot and books the next id', async () => {
     const heldId = bookingEventId(slot.start)
     answerHeldId(heldId, bookingEventResponse(heldId, { status: 'cancelled', start: undefined, end: undefined }))
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input)
 
@@ -636,7 +636,7 @@ describe('insertBookingEvent on a held event id', () => {
         end: { dateTime: '2026-06-12T10:00:00+02:00' },
       }),
     )
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input)
 
@@ -646,7 +646,7 @@ describe('insertBookingEvent on a held event id', () => {
   it('answers slot-taken when the held event is live at this very instant', async () => {
     const heldId = bookingEventId(slot.start)
     answerHeldId(heldId, bookingEventResponse(heldId, { start: { dateTime: slot.start } }))
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input)
 
@@ -659,7 +659,7 @@ describe('insertBookingEvent on a held event id', () => {
   it('treats an event that vanished between the refusal and the read as a free id', async () => {
     const heldId = bookingEventId(slot.start)
     answerHeldId(heldId, () => new Response('', { status: 404 }))
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input)
 
@@ -669,7 +669,7 @@ describe('insertBookingEvent on a held event id', () => {
   it('treats an event without the booking tag as not found, and walks on', async () => {
     const heldId = bookingEventId(slot.start)
     answerHeldId(heldId, { id: heldId, status: 'confirmed', extendedProperties: { private: {} } })
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input)
 
@@ -688,7 +688,7 @@ describe('insertBookingEvent on a held event id', () => {
           )
         : new Response('', { status: 409 }),
     )
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input)
 
@@ -705,7 +705,7 @@ describe('insertBookingEvent on a held event id', () => {
     withToken((_url, init) =>
       init?.method === 'GET' ? new Response('', { status: 403 }) : new Response('', { status: 409 }),
     )
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const result = await insertBookingEvent(input)
 
@@ -719,7 +719,7 @@ describe('insertBookingEvent conference room', () => {
 
   it('never asks for the same meeting room twice for one slot', async () => {
     withToken((_url, init) => jsonResponse({ id: insertedIdOf({ init }) }))
-    const { insertBookingEvent } = await import('./calendar')
+    const { insertBookingEvent } = await import('./events')
 
     const input = {
       slot,
@@ -758,7 +758,7 @@ describe('readBookingEvent', () => {
         }),
       ),
     )
-    const { readBookingEvent } = await import('./calendar')
+    const { readBookingEvent } = await import('./events')
 
     const result = await readBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })
 
@@ -783,7 +783,7 @@ describe('readBookingEvent', () => {
 
   it('reads a cancelled event without a start, which is what a cancellation leaves', async () => {
     withToken(() => jsonResponse(bookingEventResponse(EVENT_ID, { status: 'cancelled' })))
-    const { readBookingEvent } = await import('./calendar')
+    const { readBookingEvent } = await import('./events')
 
     const result = await readBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })
 
@@ -814,7 +814,7 @@ describe('readBookingEvent', () => {
         }),
       ),
     )
-    const { readBookingEvent } = await import('./calendar')
+    const { readBookingEvent } = await import('./events')
 
     const result = await readBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })
 
@@ -839,7 +839,7 @@ describe('readBookingEvent', () => {
 
   it('answers an event without the booking tag as not found, like a missing one', async () => {
     withToken(() => jsonResponse({ id: EVENT_ID, status: 'confirmed' }))
-    const { readBookingEvent } = await import('./calendar')
+    const { readBookingEvent } = await import('./events')
 
     expect(await readBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -849,7 +849,7 @@ describe('readBookingEvent', () => {
 
   it('maps a 404 to not found and any other error status to its code', async () => {
     withToken(() => new Response('', { status: 404 }))
-    const missing = await import('./calendar')
+    const missing = await import('./events')
     expect(await missing.readBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
       error: 'not-found',
@@ -859,7 +859,7 @@ describe('readBookingEvent', () => {
     vi.resetModules()
     fetchMock.mockReset()
     withToken(() => new Response('', { status: 500 }))
-    const broken = await import('./calendar')
+    const broken = await import('./events')
     expect(await broken.readBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
       error: 'request-failed',
@@ -869,7 +869,7 @@ describe('readBookingEvent', () => {
 
   it('fails closed when the answer names another event', async () => {
     withToken(() => jsonResponse(bookingEventResponse('another-event-id')))
-    const { readBookingEvent } = await import('./calendar')
+    const { readBookingEvent } = await import('./events')
 
     expect(await readBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -884,7 +884,7 @@ describe('rescheduleBookingEvent', () => {
 
   it('patches the new bounds, the private slot, the file counter and the description, without emailing', async () => {
     withToken(() => jsonResponse({ id: EVENT_ID }))
-    const { rescheduleBookingEvent } = await import('./calendar')
+    const { rescheduleBookingEvent } = await import('./events')
 
     const result = await rescheduleBookingEvent({
       eventId: EVENT_ID,
@@ -920,7 +920,7 @@ describe('rescheduleBookingEvent', () => {
 
   it('leaves the file counter alone when the caller does not number the change', async () => {
     withToken(() => jsonResponse({ id: EVENT_ID }))
-    const { rescheduleBookingEvent } = await import('./calendar')
+    const { rescheduleBookingEvent } = await import('./events')
 
     await rescheduleBookingEvent({
       eventId: EVENT_ID,
@@ -939,7 +939,7 @@ describe('rescheduleBookingEvent', () => {
     withToken(() =>
       jsonResponse({ id: EVENT_ID, iCalUID: `${EVENT_ID}@google.com`, sequence: 1, hangoutLink: 'https://meet' }),
     )
-    const { rescheduleBookingEvent } = await import('./calendar')
+    const { rescheduleBookingEvent } = await import('./events')
 
     const result = await rescheduleBookingEvent({
       eventId: EVENT_ID,
@@ -958,7 +958,7 @@ describe('rescheduleBookingEvent', () => {
 
   it('reports an upstream failure as its code', async () => {
     withToken(() => new Response('not json at all', { status: 412 }))
-    const { rescheduleBookingEvent } = await import('./calendar')
+    const { rescheduleBookingEvent } = await import('./events')
 
     expect(
       await rescheduleBookingEvent({
@@ -973,7 +973,7 @@ describe('rescheduleBookingEvent', () => {
 
   it('never retries a rate-limited reschedule: only the private marks do', async () => {
     withToken(() => errorResponse('rateLimitExceeded', 429))
-    const { rescheduleBookingEvent } = await import('./calendar')
+    const { rescheduleBookingEvent } = await import('./events')
 
     expect(
       await rescheduleBookingEvent({
@@ -989,7 +989,7 @@ describe('rescheduleBookingEvent', () => {
 
   it('refuses an unreadable slot before any network call', async () => {
     withToken(() => jsonResponse({ id: EVENT_ID }))
-    const { rescheduleBookingEvent } = await import('./calendar')
+    const { rescheduleBookingEvent } = await import('./events')
 
     expect(
       await rescheduleBookingEvent({
@@ -1009,7 +1009,7 @@ describe('cancelBookingEvent', () => {
 
   it('deletes the event with sendUpdates=none, so Google emails no cancellation', async () => {
     withToken(() => new Response(null, { status: 204 }))
-    const { cancelBookingEvent } = await import('./calendar')
+    const { cancelBookingEvent } = await import('./events')
 
     const result = await cancelBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })
 
@@ -1026,7 +1026,7 @@ describe('cancelBookingEvent', () => {
 
   it('reports an upstream failure as its code', async () => {
     withToken(() => new Response('', { status: 410 }))
-    const { cancelBookingEvent } = await import('./calendar')
+    const { cancelBookingEvent } = await import('./events')
 
     expect(await cancelBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1037,7 +1037,7 @@ describe('cancelBookingEvent', () => {
 
   it('never retries a rate-limited deletion: only the private marks do', async () => {
     withToken(() => errorResponse('rateLimitExceeded', 429))
-    const { cancelBookingEvent } = await import('./calendar')
+    const { cancelBookingEvent } = await import('./events')
 
     expect(await cancelBookingEvent({ eventId: EVENT_ID, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1052,7 +1052,7 @@ describe('cancelBookingEvent', () => {
 describe('storeBookingLeadRowId', () => {
   it('patches the private row id, without sending any notification', async () => {
     withToken(() => jsonResponse({ id: 'softnabc' }))
-    const { storeBookingLeadRowId } = await import('./calendar')
+    const { storeBookingLeadRowId } = await import('./marks')
 
     const result = await storeBookingLeadRowId({ eventId: 'softnabc', rowId: 42, subjectToken: SUBJECT_TOKEN })
 
@@ -1071,7 +1071,7 @@ describe('storeBookingLeadRowId', () => {
 
   it('reports a failure as a code, so the caller logs it without changing the visitor answer', async () => {
     withToken(() => new Response('not json at all', { status: 404 }))
-    const { storeBookingLeadRowId } = await import('./calendar')
+    const { storeBookingLeadRowId } = await import('./marks')
 
     expect(await storeBookingLeadRowId({ eventId: 'softnabc', rowId: 42, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1082,7 +1082,7 @@ describe('storeBookingLeadRowId', () => {
 
   it('names the reason of a refused patch, so a live 403 is diagnosable', async () => {
     withToken(() => errorResponse('forbiddenForNonOrganizer'))
-    const { storeBookingLeadRowId } = await import('./calendar')
+    const { storeBookingLeadRowId } = await import('./marks')
 
     expect(await storeBookingLeadRowId({ eventId: 'softnabc', rowId: 42, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1100,7 +1100,7 @@ describe('storeBookingLeadRowId', () => {
       attempt += 1
       return attempt === 1 ? errorResponse('rateLimitExceeded', 429) : jsonResponse({ id: 'softnabc' })
     })
-    const { storeBookingLeadRowId } = await import('./calendar')
+    const { storeBookingLeadRowId } = await import('./marks')
     const { sleep, delays } = recordingSleep()
 
     const result = await storeBookingLeadRowId({
@@ -1124,7 +1124,7 @@ describe('storeBookingLeadRowId', () => {
         attempt += 1
         return attempt === 1 ? errorResponse(reason) : jsonResponse({ id: 'softnabc' })
       })
-      const { storeBookingLeadRowId } = await import('./calendar')
+      const { storeBookingLeadRowId } = await import('./marks')
       const { sleep, delays } = recordingSleep()
 
       const result = await storeBookingLeadRowId({
@@ -1143,7 +1143,7 @@ describe('storeBookingLeadRowId', () => {
 
   it('waits about 500 ms then about 1500 ms, jittered and bounded under 2.5 s', async () => {
     withToken(() => errorResponse('rateLimitExceeded', 429))
-    const { storeBookingLeadRowId } = await import('./calendar')
+    const { storeBookingLeadRowId } = await import('./marks')
     const low = recordingSleep()
     const high = recordingSleep()
 
@@ -1159,7 +1159,7 @@ describe('storeBookingLeadRowId', () => {
     vi.resetModules()
     fetchMock.mockReset()
     withToken(() => errorResponse('rateLimitExceeded', 429))
-    const again = await import('./calendar')
+    const again = await import('./marks')
     await again.storeBookingLeadRowId({
       eventId: 'softnabc',
       rowId: 42,
@@ -1173,7 +1173,7 @@ describe('storeBookingLeadRowId', () => {
 
   it('stops after two retries and answers the last failure, its reason kept', async () => {
     withToken(() => errorResponse('userRateLimitExceeded', 429))
-    const { storeBookingLeadRowId } = await import('./calendar')
+    const { storeBookingLeadRowId } = await import('./marks')
     const { sleep, delays } = recordingSleep()
 
     const result = await storeBookingLeadRowId({
@@ -1195,7 +1195,7 @@ describe('storeBookingLeadRowId', () => {
     ['insufficientPermissions', 401],
   ] as const)('never retries a %s refusal, at status %i', async (reason, status) => {
     withToken(() => errorResponse(reason, status))
-    const { storeBookingLeadRowId } = await import('./calendar')
+    const { storeBookingLeadRowId } = await import('./marks')
     const { sleep, delays } = recordingSleep()
 
     const result = await storeBookingLeadRowId({
@@ -1213,7 +1213,7 @@ describe('storeBookingLeadRowId', () => {
 
   it('never retries a broken call', async () => {
     withToken(() => new Response('not json at all', { status: 500 }))
-    const { storeBookingLeadRowId } = await import('./calendar')
+    const { storeBookingLeadRowId } = await import('./marks')
     const { sleep, delays } = recordingSleep()
 
     expect(
@@ -1233,7 +1233,7 @@ describe('storeBookingLeadRowId', () => {
 describe('markBookingLeadNotStored', () => {
   it('patches the event with the private mark, leaving the other properties alone', async () => {
     withToken(() => jsonResponse({ id: 'softnabc' }))
-    const { markBookingLeadNotStored } = await import('./calendar')
+    const { markBookingLeadNotStored } = await import('./marks')
 
     const result = await markBookingLeadNotStored({ eventId: 'softnabc', subjectToken: SUBJECT_TOKEN })
 
@@ -1253,7 +1253,7 @@ describe('markBookingLeadNotStored', () => {
 
   it('reports a failure as a code, so the caller can log it without changing the visitor answer', async () => {
     withToken(() => new Response('not json at all', { status: 404 }))
-    const { markBookingLeadNotStored } = await import('./calendar')
+    const { markBookingLeadNotStored } = await import('./marks')
 
     expect(await markBookingLeadNotStored({ eventId: 'softnabc', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1267,7 +1267,7 @@ describe('markBookingLeadNotStored', () => {
     vi.stubEnv('GCP_PROJECT_NUMBER', '')
     vi.stubEnv('GCP_WORKLOAD_IDENTITY_POOL_ID', '')
     vi.stubEnv('GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID', '')
-    const { markBookingLeadNotStored } = await import('./calendar')
+    const { markBookingLeadNotStored } = await import('./marks')
 
     expect(await markBookingLeadNotStored({ eventId: 'softnabc', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1280,7 +1280,7 @@ describe('markBookingLeadNotStored', () => {
 describe('markBookingEmailFailed', () => {
   it('marks the event with the kind of message that failed, beside the other properties', async () => {
     withToken(() => jsonResponse({ id: 'softnabc' }))
-    const { markBookingEmailFailed } = await import('./calendar')
+    const { markBookingEmailFailed } = await import('./marks')
 
     const result = await markBookingEmailFailed({
       eventId: 'softnabc',
@@ -1303,7 +1303,7 @@ describe('markBookingEmailFailed', () => {
 
   it('reports a failure as a code, so the caller logs it without changing the visitor answer', async () => {
     withToken(() => new Response('not json at all', { status: 404 }))
-    const { markBookingEmailFailed } = await import('./calendar')
+    const { markBookingEmailFailed } = await import('./marks')
 
     expect(await markBookingEmailFailed({ eventId: 'softnabc', email: 'update', subjectToken: SUBJECT_TOKEN })).toEqual(
       { ok: false, error: 'request-failed', status: 404 },
@@ -1337,7 +1337,7 @@ describe('listBookingReminderCandidates', () => {
 
   it('asks for the window, the booking tag and the fields a reminder reads', async () => {
     withToken(() => jsonResponse({ items: [reminderEventResponse('softnabc')] }))
-    const { listBookingReminderCandidates } = await import('./calendar')
+    const { listBookingReminderCandidates } = await import('./reminders')
 
     const result = await listBookingReminderCandidates({ timeMin, timeMax, subjectToken: SUBJECT_TOKEN })
 
@@ -1376,7 +1376,7 @@ describe('listBookingReminderCandidates', () => {
         ? jsonResponse({ items: [reminderEventResponse('second')] })
         : jsonResponse({ items: [reminderEventResponse('first')], nextPageToken: 'page-2' }),
     )
-    const { listBookingReminderCandidates } = await import('./calendar')
+    const { listBookingReminderCandidates } = await import('./reminders')
 
     const result = await listBookingReminderCandidates({ timeMin, timeMax, subjectToken: SUBJECT_TOKEN })
 
@@ -1398,7 +1398,7 @@ describe('listBookingReminderCandidates', () => {
         ],
       }),
     )
-    const { listBookingReminderCandidates } = await import('./calendar')
+    const { listBookingReminderCandidates } = await import('./reminders')
 
     const result = await listBookingReminderCandidates({ timeMin, timeMax, subjectToken: SUBJECT_TOKEN })
 
@@ -1407,7 +1407,7 @@ describe('listBookingReminderCandidates', () => {
 
   it('fails closed rather than paging forever when the list never ends', async () => {
     withToken(() => jsonResponse({ items: [], nextPageToken: 'always-more' }))
-    const { listBookingReminderCandidates } = await import('./calendar')
+    const { listBookingReminderCandidates } = await import('./reminders')
 
     expect(await listBookingReminderCandidates({ timeMin, timeMax, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1418,7 +1418,7 @@ describe('listBookingReminderCandidates', () => {
 
   it('reports an upstream failure as its code', async () => {
     withToken(() => new Response('not json at all', { status: 502 }))
-    const { listBookingReminderCandidates } = await import('./calendar')
+    const { listBookingReminderCandidates } = await import('./reminders')
 
     expect(await listBookingReminderCandidates({ timeMin, timeMax, subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1431,7 +1431,7 @@ describe('listBookingReminderCandidates', () => {
 describe('markBookingReminderSent', () => {
   it('writes the slot the reminder was sent for, without notifying anybody', async () => {
     withToken(() => jsonResponse({ id: 'softnabc' }))
-    const { markBookingReminderSent } = await import('./calendar')
+    const { markBookingReminderSent } = await import('./marks')
 
     const result = await markBookingReminderSent({
       eventId: 'softnabc',
@@ -1453,7 +1453,7 @@ describe('markBookingReminderSent', () => {
 
   it('reports a failure as a code, so the caller logs it without changing anything for the guest', async () => {
     withToken(() => new Response('', { status: 412 }))
-    const { markBookingReminderSent } = await import('./calendar')
+    const { markBookingReminderSent } = await import('./marks')
 
     expect(await markBookingReminderSent({ eventId: 'softnabc', slotStart: 'x', subjectToken: SUBJECT_TOKEN })).toEqual(
       { ok: false, error: 'request-failed', status: 412 },
@@ -1464,7 +1464,7 @@ describe('markBookingReminderSent', () => {
 describe('storeBookingEmailSentAt', () => {
   it('dates the slot with the instant its confirmation or update left', async () => {
     withToken(() => jsonResponse({ id: 'softnabc' }))
-    const { storeBookingEmailSentAt } = await import('./calendar')
+    const { storeBookingEmailSentAt } = await import('./marks')
 
     const result = await storeBookingEmailSentAt({
       eventId: 'softnabc',
@@ -1485,7 +1485,7 @@ describe('storeBookingEmailSentAt', () => {
 
   it('reports a failure as a code, so the caller can carry on without a grace to observe', async () => {
     withToken(() => new Response('', { status: 500 }))
-    const { storeBookingEmailSentAt } = await import('./calendar')
+    const { storeBookingEmailSentAt } = await import('./marks')
 
     expect(await storeBookingEmailSentAt({ eventId: 'softnabc', sentAt: 'x', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1510,7 +1510,7 @@ describe('queryBusyIntervals with the personal calendar', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     const result = await queryBusyIntervals({
       timeMin: '2026-06-11T00:00:00Z',
@@ -1549,7 +1549,7 @@ describe('queryBusyIntervals with the personal calendar', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     const result = await queryBusyIntervals({
       timeMin: '2026-06-11T00:00:00Z',
@@ -1590,7 +1590,7 @@ describe('queryBusyIntervals with the personal calendar', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     const result = await queryBusyIntervals({
       timeMin: '2026-06-11T00:00:00Z',
@@ -1623,7 +1623,7 @@ describe('queryBusyIntervals with the personal calendar', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     const result = await queryBusyIntervals({
       timeMin: '2026-06-11T00:00:00Z',
@@ -1646,7 +1646,7 @@ describe('queryBusyIntervals with the personal calendar', () => {
   it('fails closed when the personal calendar is missing from the answer', async () => {
     vi.stubEnv('GOOGLE_PERSONAL_CALENDAR_ID', PERSONAL)
     withToken(() => jsonResponse({ calendars: { 'melanie@softn.io': {} } }))
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,
@@ -1664,7 +1664,7 @@ describe('queryBusyIntervals with the personal calendar', () => {
         },
       }),
     )
-    const { queryBusyIntervals } = await import('./calendar')
+    const { queryBusyIntervals } = await import('./busy')
 
     expect(await queryBusyIntervals({ timeMin: 'a', timeMax: 'b', subjectToken: SUBJECT_TOKEN })).toEqual({
       ok: false,

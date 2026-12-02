@@ -13,7 +13,7 @@
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { readEnv } from '@/lib/env/env'
+import { readEnvValue } from '@/lib/env/env'
 import { BOOKING_MANAGE_TOKEN_MAX_LENGTH } from '@/schemas/bookingManageLimits'
 
 /** Path of the manage page, the one a token is appended to as its last segment. */
@@ -50,13 +50,7 @@ export type BookingManageTokenVerdict =
  *
  * @returns The secret, or `undefined`.
  */
-export const readBookingLinkSecret = (): string | undefined => {
-  try {
-    return readEnv().BOOKING_LINK_SECRET
-  } catch {
-    return undefined
-  }
-}
+export const readBookingLinkSecret = (): string | undefined => readEnvValue('BOOKING_LINK_SECRET')
 
 /** Arguments of {@link bookingManageToken}. */
 export type BookingManageTokenInput = {

@@ -15,7 +15,7 @@ const calendarMock = vi.hoisted(() => ({
 
 const headersMock = vi.hoisted(() => ({ headers: vi.fn() }))
 
-vi.mock('@/lib/google/calendar', () => calendarMock)
+vi.mock('@/lib/google/events', () => calendarMock)
 vi.mock('next/headers', () => headersMock)
 
 const SECRET = 's'.repeat(48)

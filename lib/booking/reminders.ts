@@ -11,7 +11,7 @@
  *   reschedule re-arms the reminder on its own (the new start no longer matches the flag) without
  *   the reschedule path clearing anything;
  * - a reminder waits a short grace after the confirmation or the update of the same slot, which the
- *   mail path dates with `softnEmailSentAt` (see `lib/google/calendar.ts` for why that instant and
+ *   mail path dates with `softnEmailSentAt` (see `lib/google/properties.ts` for why that instant and
  *   not the event's `updated`), so a booking made just inside the window is not written to twice
  *   within minutes;
  * - the flag is written after the message has left: a run that dies in between retries at the next
@@ -21,13 +21,11 @@
  * non-personal codes travel back to the route, which is the only place that writes a log line.
  */
 
-import {
-  listBookingReminderCandidates,
-  markBookingReminderSent,
-  type CalendarFailure,
-  type ReminderCandidate,
-} from '@/lib/google/calendar'
-import type { BookingSlot } from './availability'
+import { markBookingReminderSent } from '@/lib/google/marks'
+import { listBookingReminderCandidates, type ReminderCandidate } from '@/lib/google/reminders'
+import { failureDetail } from '@/lib/http/errors'
+import { isSameInstant } from '@/lib/text/values'
+import { slotStartingAt, type BookingSlot } from './availability'
 import { sendBookingReminderEmail } from './emails'
 import { bookingManageUrlOfEvent } from './event'
 import { BOOKING_RULES } from './rules'
@@ -44,8 +42,6 @@ const REMINDER_WINDOW_HOURS = 24
 const REMINDER_GRACE_HOURS = 2
 
 const MILLISECONDS_PER_HOUR = 3_600_000
-
-const MILLISECONDS_PER_MINUTE = 60_000
 
 /** Outcome of one reminder run: its counts, or the reason the whole window could not be read. */
 export type BookingReminderJobResult =
@@ -78,26 +74,6 @@ export type RunBookingRemindersInput = {
   readonly subjectToken: string | undefined
 }
 
-/**
- * Diagnostic detail of a Google failure, in the shape the booking routes already log: the step of
- * the credential chain that failed when one did, the name of the call otherwise, its code, the
- * upstream status when one answered and Google's machine-readable reason when the answer carried
- * one. Never an upstream body beyond that reason token, nor a name, an address or a slot.
- */
-const failureDetail = (call: string, failure: CalendarFailure): string =>
-  `${failure.step ?? call} ${failure.error}${failure.status === undefined ? '' : ` status=${failure.status}`}${
-    failure.reason === undefined ? '' : ` reason=${failure.reason}`
-  }`
-
-/** True when two instants name the same moment; an absent or unreadable flag never does. */
-const sameInstant = (left: string | undefined, right: string): boolean => {
-  if (left === undefined) return false
-
-  const leftMs = Date.parse(left)
-  const rightMs = Date.parse(right)
-  return Number.isFinite(leftMs) && Number.isFinite(rightMs) && leftMs === rightMs
-}
-
 /** True when the email of one slot has just left, so its reminder waits for a later run. */
 const withinGrace = (emailSentAt: string | undefined, now: Date): boolean => {
   if (emailSentAt === undefined) return false
@@ -106,15 +82,13 @@ const withinGrace = (emailSentAt: string | undefined, now: Date): boolean => {
   return Number.isFinite(sentMs) && now.getTime() - sentMs < REMINDER_GRACE_HOURS * MILLISECONDS_PER_HOUR
 }
 
-/** The slot of one candidate: its start, and the end the call length of the rules gives it. */
+/**
+ * The slot of one candidate: its start as the calendar holds it, and the end the call length of the
+ * rules gives it. The start is kept as it came, because the reminder flag is compared on instants.
+ */
 const slotOf = (candidate: ReminderCandidate): BookingSlot | null => {
-  const startMs = Date.parse(candidate.start)
-  if (!Number.isFinite(startMs)) return null
-
-  return {
-    start: candidate.start,
-    end: new Date(startMs + BOOKING_RULES.slotMinutes * MILLISECONDS_PER_MINUTE).toISOString(),
-  }
+  const slot = slotStartingAt(candidate.start, BOOKING_RULES)
+  return slot === null ? null : { start: candidate.start, end: slot.end }
 }
 
 /** Sends one reminder, then writes its flag; answers what the run counts and logs. */
@@ -132,7 +106,7 @@ const remind = async ({
   const slot = slotOf(candidate)
   if (slot === null) return { outcome: 'skipped', details: ['reminder skipped: start-unreadable'] }
 
-  const alreadyReminded = sameInstant(candidate.remindedFor, candidate.start)
+  const alreadyReminded = isSameInstant(candidate.remindedFor, candidate.start)
   if (alreadyReminded) return { outcome: 'skipped', details: [] }
   if (withinGrace(candidate.emailSentAt, now)) return { outcome: 'skipped', details: [] }
 
@@ -165,7 +139,7 @@ const remind = async ({
     ? { outcome: 'sent', details: [] }
     : {
         outcome: 'sent',
-        details: [`reminder flag not stored: ${failureDetail('events patch', flag)} (duplicate possible)`],
+        details: [`reminder flag not stored: ${failureDetail(flag, 'events patch')} (duplicate possible)`],
       }
 }
 
@@ -185,7 +159,7 @@ export const runBookingReminders = async ({
   if (!candidates.ok) {
     // Without a window there is no pass at all: the caller answers `unavailable`, so a scheduled
     // run fails visibly instead of reporting a green zero.
-    return { ok: false, detail: `calendar unavailable: ${failureDetail('events list', candidates)}` }
+    return { ok: false, detail: `calendar unavailable: ${failureDetail(candidates, 'events list')}` }
   }
 
   let sent = 0

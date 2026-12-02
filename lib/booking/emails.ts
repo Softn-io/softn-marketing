@@ -1,38 +1,32 @@
 /*
- * Booking emails sent by Softn.io: the confirmation after a booking, the update after a reschedule,
- * the cancellation after a cancel, and the reminder sent by the scheduled job a day or so before the
- * call. The same three moments also send Softn an internal notification, addressed to the Workspace
- * owner and built from the `owner` section of `locales/fr/bookingEmails.ts`.
+ * Guest emails of the booking: the confirmation after a booking, the update after a reschedule, the
+ * cancellation after a cancel, and the reminder sent by the scheduled job a day or so before the
+ * call. The internal notifications to the Workspace owner live in `ownerEmails.ts`, which reuses the
+ * guest helpers below.
  *
  * Google notifies nobody anymore (`sendUpdates=none`), so each of these moments sends its own
- * message through the Gmail API, from the Workspace alias of `lib/site/site.ts`. The first three carry
- * the calendar file of the booking; the reminder carries none, the call being already in the
- * guest's calendar.
+ * message through the Gmail API, from the Workspace alias of `lib/site/site.ts`. The confirmation,
+ * the update and the cancellation carry the calendar file of the booking; the reminder carries none,
+ * the call being already in the guest's calendar.
  *
  * Two rules hold everywhere below. All wording comes from `locales/fr/bookingEmails.ts` and
  * `locales/fr/bookingManage.ts`, filled through named parameters: no sentence is built here.
  * And a failure never reaches the visitor: a booking, a reschedule, a cancel or a reminder stands
  * whatever the mail does, the caller only logs the non-personal code returned here, and the event is
- * marked so Mel can find the guest whose message never left. An internal notification is never
- * marked: those marks say a guest message never left, and a failed notification to Mel leaves the
- * event's own content to read instead.
+ * marked so Mel can find the guest whose message never left.
  */
 
 import { BOOKING_OPEN_QUERY_KEY, SECTION_IDS } from '@/lib/navigation/anchors'
-import { baserowLeadRowUrl } from '@/lib/baserow/baserow'
-import { readEnv } from '@/lib/env/env'
-import type { GoogleAuthStep } from '@/lib/google/auth'
-import { markBookingEmailFailed, storeBookingEmailSentAt, type BookingEmailKind } from '@/lib/google/calendar'
+import { markBookingEmailFailed, storeBookingEmailSentAt, type BookingEmailKind } from '@/lib/google/marks'
 import { sendGmailMessage } from '@/lib/google/gmail'
+import { failureDetail } from '@/lib/http/errors'
 import { interpolate } from '@/lib/text/interpolate'
 import { BOOKING_SENDER_EMAIL, BOOKING_SENDER_NAME, SITE_URL } from '@/lib/site/site'
 import { bookingEmails } from '@/locales/fr/bookingEmails'
 import { bookingManage } from '@/locales/fr/bookingManage'
-import type { BookingCancelReason } from '@/schemas/bookingManageLimits'
 import type { BookingSlot } from './availability'
-import { bookingEventTitle, type BookingLead } from './event'
+import { bookingEventTitle } from './event'
 import { bookingInvitation, emailSequenceOf } from './ics'
-import { BOOKING_CANCEL_REASON_LABELS } from './lead'
 import { formatBookingDateLabel, formatBookingTimeLabel } from './labels'
 import { EMAIL_LINK_COLOR } from '@/lib/email/emailColors'
 import { htmlBody, type HtmlLink, mimeMessage } from '@/lib/email/mime'
@@ -56,7 +50,7 @@ export type BookingEmailEvent = {
 }
 
 /** Guest of one booking, once every part of it is known. */
-type BookingEmailGuest = {
+export type BookingEmailGuest = {
   readonly firstName: string
   readonly lastName: string
   readonly email: string
@@ -97,28 +91,14 @@ const meetAndManageLinks = (meetLink: string, manageLink: string): readonly Html
 ]
 
 /**
- * Stage and code of a failed call, in the shape the booking routes already log.
+ * The guest of one email, or `null` when the event does not carry every part of it.
  *
- * The step of the credential chain comes first when one failed — the mail send walks the same keyless
- * chain as the calendar — and the name of the call otherwise; the code, the upstream status and
- * Google's machine-readable reason follow. Never an upstream body beyond that reason token, nor a
- * name, an address or a link.
+ * Shared with the owner notifications, which read the same event.
+ *
+ * @param event Event the email is about.
+ * @returns The guest, or `null` when a name part or the address is missing.
  */
-const failureDetail = (
-  call: string,
-  failure: {
-    readonly error: string
-    readonly status?: number
-    readonly step?: GoogleAuthStep
-    readonly reason?: string
-  },
-): string =>
-  `${failure.step ?? call} ${failure.error}${failure.status === undefined ? '' : ` status=${failure.status}`}${
-    failure.reason === undefined ? '' : ` reason=${failure.reason}`
-  }`
-
-/** The guest of one email, or `null` when the event does not carry every part of it. */
-const guestOf = (event: BookingEmailEvent): BookingEmailGuest | null => {
+export const guestOf = (event: BookingEmailEvent): BookingEmailGuest | null => {
   const { guestFirstName, guestLastName, guestEmail } = event
   if (guestFirstName === undefined || guestLastName === undefined || guestEmail === undefined) return null
   if (guestFirstName.trim() === '' || guestEmail.trim() === '') return null
@@ -126,8 +106,15 @@ const guestOf = (event: BookingEmailEvent): BookingEmailGuest | null => {
   return { firstName: guestFirstName, lastName: guestLastName, email: guestEmail }
 }
 
-/** The guest's full name, as the calendar file's title and attendee line write it. */
-const guestName = (guest: BookingEmailGuest): string => `${guest.firstName} ${guest.lastName}`.trim()
+/**
+ * The guest's full name, as the calendar file's title and attendee line write it.
+ *
+ * Shared with the owner notifications, which name the same guest.
+ *
+ * @param guest Guest of a booking.
+ * @returns First name, then last name.
+ */
+export const guestName = (guest: BookingEmailGuest): string => `${guest.firstName} ${guest.lastName}`.trim()
 
 /**
  * Call length as the copy writes it, from the booking rules: « 30 minutes ».
@@ -135,7 +122,7 @@ const guestName = (guest: BookingEmailGuest): string => `${guest.firstName} ${gu
  * @param rules Rules holding the call length.
  * @returns The duration, filled into the locale template.
  */
-const durationValue = (rules: BookingRules): string =>
+export const durationValue = (rules: BookingRules): string =>
   interpolate(bookingEmails.duration, { minutes: String(rules.slotMinutes) })
 
 /** The four values every email of a booking shares, or `null` when the slot cannot be rendered. */
@@ -319,6 +306,226 @@ export const invitationDescription = (input: {
     manageLine: interpolate(bookingManage.calendarEvent.line, { link: input.manageLink }),
   })
 
+/** Failure of one part check: the non-personal detail code the caller logs. */
+type GuestEmailPartFailure = { readonly ok: false; readonly detail: string }
+
+/**
+ * Parts of one guest email, per requirement.
+ *
+ * Each shape names exactly what its requirement read, so a part that was never checked cannot be
+ * reached: a cancellation has no links, and a reminder has no calendar file to identify.
+ */
+type InvitationParts = {
+  readonly guest: BookingEmailGuest
+  /** `iCalUID` of the event, the `UID` of its calendar file. */
+  readonly iCalUid: string
+  /** Meet link of the event. */
+  readonly meetLink: string
+  /** Signed manage link. */
+  readonly manageLink: string
+}
+
+/** The guest and the calendar-file identifier of a cancellation email. */
+type CancellationParts = {
+  readonly guest: BookingEmailGuest
+  /** `iCalUID` of the event, the `UID` of the file that withdraws the appointment. */
+  readonly iCalUid: string
+}
+
+/** The guest and the two links a reminder email offers. */
+type ReminderParts = {
+  readonly guest: BookingEmailGuest
+  /** Meet link of the event. */
+  readonly meetLink: string
+  /** Signed manage link. */
+  readonly manageLink: string
+}
+
+/**
+ * Reads the guest a booking email is addressed to.
+ *
+ * A guest the event cannot name — a name part or the address missing — leaves no email rather than
+ * one addressed to nobody.
+ *
+ * @param event Event the email is about.
+ * @returns The guest, or the compose detail to log.
+ */
+const requireGuest = (
+  event: BookingEmailEvent,
+): { readonly ok: true; readonly data: BookingEmailGuest } | GuestEmailPartFailure => {
+  const guest = guestOf(event)
+  return guest === null ? { ok: false, detail: 'compose guest-missing' } : { ok: true, data: guest }
+}
+
+/**
+ * Reads the calendar-file identifier of one email.
+ *
+ * The confirmation, the update and the cancellation attach a file whose `UID` is the event's
+ * `iCalUID`: without one there is no file to send, and a file with an empty `UID` would be worse
+ * than none.
+ *
+ * @param event Event the email is about.
+ * @returns The identifier, or the compose detail to log.
+ */
+const requireCalendarUid = (
+  event: BookingEmailEvent,
+): { readonly ok: true; readonly data: string } | GuestEmailPartFailure =>
+  event.iCalUid === undefined
+    ? { ok: false, detail: 'compose calendar-uid-missing' }
+    : { ok: true, data: event.iCalUid }
+
+/**
+ * Reads the two links the body of one email offers.
+ *
+ * @param input Meet link and manage link, as the caller holds them.
+ * @returns Both links, or the compose detail to log.
+ */
+const requireMeetAndManageLinks = ({
+  meetLink,
+  manageLink,
+}: {
+  readonly meetLink: string | undefined
+  readonly manageLink: string | undefined
+}):
+  | { readonly ok: true; readonly data: { readonly meetLink: string; readonly manageLink: string } }
+  | GuestEmailPartFailure => {
+  if (meetLink === undefined || meetLink.trim() === '') return { ok: false, detail: 'compose meet-link-missing' }
+  if (manageLink === undefined) return { ok: false, detail: 'compose manage-link-unset' }
+
+  return { ok: true, data: { meetLink, manageLink } }
+}
+
+/**
+ * Reads every part a confirmation or an update needs, in the order its detail codes name them.
+ *
+ * @param input Event and the links the caller holds.
+ * @returns Guest, identifier and links, or the compose detail to log.
+ */
+const requireInvitationParts = ({
+  event,
+  meetLink,
+  manageLink,
+}: {
+  readonly event: BookingEmailEvent
+  readonly meetLink: string | undefined
+  readonly manageLink: string | undefined
+}): { readonly ok: true; readonly data: InvitationParts } | GuestEmailPartFailure => {
+  const guest = requireGuest(event)
+  if (!guest.ok) return guest
+
+  const iCalUid = requireCalendarUid(event)
+  if (!iCalUid.ok) return iCalUid
+
+  const links = requireMeetAndManageLinks({ meetLink, manageLink })
+  if (!links.ok) return links
+
+  return { ok: true, data: { guest: guest.data, iCalUid: iCalUid.data, ...links.data } }
+}
+
+/**
+ * Reads every part a cancellation needs: the guest and the calendar file's identifier.
+ *
+ * The deletion answers no links, so the cancellation email offers none.
+ *
+ * @param event Event the email is about.
+ * @returns Guest and identifier, or the compose detail to log.
+ */
+const requireCancellationParts = (
+  event: BookingEmailEvent,
+): { readonly ok: true; readonly data: CancellationParts } | GuestEmailPartFailure => {
+  const guest = requireGuest(event)
+  if (!guest.ok) return guest
+
+  const iCalUid = requireCalendarUid(event)
+  if (!iCalUid.ok) return iCalUid
+
+  return { ok: true, data: { guest: guest.data, iCalUid: iCalUid.data } }
+}
+
+/**
+ * Reads every part a reminder needs: the guest and the two links its body offers.
+ *
+ * The reminder carries no calendar file, so it needs no identifier.
+ *
+ * @param input Event and the links the caller holds.
+ * @returns Guest and links, or the compose detail to log.
+ */
+const requireReminderParts = ({
+  event,
+  meetLink,
+  manageLink,
+}: {
+  readonly event: BookingEmailEvent
+  readonly meetLink: string | undefined
+  readonly manageLink: string | undefined
+}): { readonly ok: true; readonly data: ReminderParts } | GuestEmailPartFailure => {
+  const guest = requireGuest(event)
+  if (!guest.ok) return guest
+
+  const links = requireMeetAndManageLinks({ meetLink, manageLink })
+  if (!links.ok) return links
+
+  return { ok: true, data: { guest: guest.data, ...links.data } }
+}
+
+/** Arguments of {@link guestInvitationFile}. */
+type GuestInvitationFileInput = {
+  /** `iCalUID` of the event, the `UID` of the file. */
+  readonly uid: string
+  /** Guest of the booking. */
+  readonly guest: BookingEmailGuest
+  /** Slot the file describes. */
+  readonly slot: BookingSlot
+  /** Sequence of the file: 0 at booking, then one step per change. */
+  readonly sequence: number
+  /** Method of the file: `REQUEST` adds or replaces the appointment, `CANCEL` withdraws it. */
+  readonly method: 'REQUEST' | 'CANCEL'
+  /** Description of the file, built by {@link invitationDescription}. */
+  readonly description: string
+  /** Location of the call, or `undefined` on a cancellation. */
+  readonly location: string | undefined
+  /** Rules holding the time zone the file is anchored in. */
+  readonly rules: BookingRules
+  /** Instant the file is written at. */
+  readonly sentAt: Date
+}
+
+/**
+ * The calendar file of one guest email, or `null` when the slot cannot be rendered.
+ *
+ * The title always names the guest, the organiser is always the booking alias, and the file and the
+ * attendee share the two values every file of a booking carries.
+ *
+ * @param input Identifier, guest, slot, sequence, method, description and location.
+ * @returns The file, or `null` when the slot is unreadable.
+ */
+const guestInvitationFile = ({
+  uid,
+  guest,
+  slot,
+  sequence,
+  method,
+  description,
+  location,
+  rules,
+  sentAt,
+}: GuestInvitationFileInput): string | null =>
+  bookingInvitation({
+    uid,
+    sequence,
+    method,
+    organizer: BOOKING_SENDER_EMAIL,
+    organizerName: BOOKING_SENDER_NAME,
+    attendeeEmail: guest.email,
+    attendeeName: guestName(guest),
+    slot,
+    summary: bookingEventTitle(guest),
+    description,
+    location,
+    rules,
+    sentAt,
+  })
+
 /** One composed email, as the shared send path below takes it. */
 type ComposedBookingEmail = {
   readonly kind: BookingEmailKind
@@ -351,7 +558,7 @@ const failedOutcome = async ({
   subjectToken: string | undefined
 }): Promise<BookingEmailOutcome> => {
   const mark = await markBookingEmailFailed({ eventId, email: kind, subjectToken })
-  return mark.ok ? { ok: false, detail } : { ok: false, detail, markDetail: failureDetail('events patch', mark) }
+  return mark.ok ? { ok: false, detail } : { ok: false, detail, markDetail: failureDetail(mark, 'events patch') }
 }
 
 /**
@@ -393,7 +600,7 @@ const sendComposedEmail = async ({
   })
 
   const sent = await sendGmailMessage({ message, subjectToken })
-  if (!sent.ok) return failedOutcome({ eventId, kind, detail: failureDetail('gmail', sent), subjectToken })
+  if (!sent.ok) return failedOutcome({ eventId, kind, detail: failureDetail(sent, 'gmail'), subjectToken })
 
   if (kind === 'confirmation' || kind === 'update') {
     await storeBookingEmailSentAt({ eventId, sentAt: sentAt.toISOString(), subjectToken })
@@ -402,7 +609,7 @@ const sendComposedEmail = async ({
   return { ok: true }
 }
 
-/** Arguments of {@link sendBookingConfirmationEmail}, shared by the three emails of a booking. */
+/** Arguments of the guest emails, shared by the three emails of a booking. */
 type BookingEmailInput = {
   /** The event, as the route holds it after the write it emails about. */
   readonly event: BookingEmailEvent
@@ -410,7 +617,7 @@ type BookingEmailInput = {
   readonly slot: BookingSlot
   /** Rules holding the call length, the notice and the time zone. */
   readonly rules: BookingRules
-  /** Subject token of the current request, from {@link readSubjectToken}. */
+  /** Subject token of the current request, from `readSubjectToken`. */
   readonly subjectToken: string | undefined
   /** Instant the message is written at. Defaults to now; a test passes its own clock. */
   readonly sentAt?: Date
@@ -463,38 +670,22 @@ export const sendBookingConfirmationEmail = async (
   const refuse = (detail: string): Promise<BookingEmailOutcome> =>
     failedOutcome({ eventId: event.eventId, kind, detail, subjectToken })
 
-  const guest = guestOf(event)
-  if (guest === null) return refuse('compose guest-missing')
-  if (event.iCalUid === undefined) return refuse('compose calendar-uid-missing')
-  if (input.meetLink === undefined || input.meetLink.trim() === '') return refuse('compose meet-link-missing')
-  if (input.manageLink === undefined) return refuse('compose manage-link-unset')
+  const parts = requireInvitationParts({ event, meetLink: input.meetLink, manageLink: input.manageLink })
+  if (!parts.ok) return refuse(parts.detail)
 
-  const content = confirmationEmailContent({
-    firstName: guest.firstName,
-    slot,
-    rules,
-    meetLink: input.meetLink,
-    manageLink: input.manageLink,
-  })
+  const { guest, iCalUid, meetLink, manageLink } = parts.data
+  const content = confirmationEmailContent({ firstName: guest.firstName, slot, rules, meetLink, manageLink })
   if (content === null) return refuse('compose slot-unreadable')
 
   const sentAt = input.sentAt ?? new Date()
-  const calendarFile = bookingInvitation({
-    uid: event.iCalUid,
+  const calendarFile = guestInvitationFile({
+    uid: iCalUid,
+    guest,
+    slot,
     sequence: 0,
     method: 'REQUEST',
-    organizer: BOOKING_SENDER_EMAIL,
-    organizerName: BOOKING_SENDER_NAME,
-    attendeeEmail: guest.email,
-    attendeeName: guestName(guest),
-    slot,
-    summary: bookingEventTitle(guest),
-    description: invitationDescription({
-      duration: durationValue(rules),
-      meetLink: input.meetLink,
-      manageLink: input.manageLink,
-    }),
-    location: input.meetLink,
+    description: invitationDescription({ duration: durationValue(rules), meetLink, manageLink }),
+    location: meetLink,
     rules,
     sentAt,
   })
@@ -528,40 +719,29 @@ export const sendBookingUpdateEmail = async (input: SendBookingUpdateEmailInput)
   const refuse = (detail: string): Promise<BookingEmailOutcome> =>
     failedOutcome({ eventId: event.eventId, kind, detail, subjectToken })
 
-  const guest = guestOf(event)
-  if (guest === null) return refuse('compose guest-missing')
-  if (event.iCalUid === undefined) return refuse('compose calendar-uid-missing')
-  if (input.meetLink === undefined || input.meetLink.trim() === '') return refuse('compose meet-link-missing')
-  if (input.manageLink === undefined) return refuse('compose manage-link-unset')
+  const parts = requireInvitationParts({ event, meetLink: input.meetLink, manageLink: input.manageLink })
+  if (!parts.ok) return refuse(parts.detail)
 
+  const { guest, iCalUid, meetLink, manageLink } = parts.data
   const content = updateEmailContent({
     firstName: guest.firstName,
     slot,
     previousStart: input.previousStart,
     rules,
-    meetLink: input.meetLink,
-    manageLink: input.manageLink,
+    meetLink,
+    manageLink,
   })
   if (content === null) return refuse('compose slot-unreadable')
 
   const sentAt = input.sentAt ?? new Date()
-  const sequence = emailSequenceOf({ counter: input.emailCounter, googleSequence: input.googleSequence })
-  const calendarFile = bookingInvitation({
-    uid: event.iCalUid,
-    sequence,
-    method: 'REQUEST',
-    organizer: BOOKING_SENDER_EMAIL,
-    organizerName: BOOKING_SENDER_NAME,
-    attendeeEmail: guest.email,
-    attendeeName: guestName(guest),
+  const calendarFile = guestInvitationFile({
+    uid: iCalUid,
+    guest,
     slot,
-    summary: bookingEventTitle(guest),
-    description: invitationDescription({
-      duration: durationValue(rules),
-      meetLink: input.meetLink,
-      manageLink: input.manageLink,
-    }),
-    location: input.meetLink,
+    sequence: emailSequenceOf({ counter: input.emailCounter, googleSequence: input.googleSequence }),
+    method: 'REQUEST',
+    description: invitationDescription({ duration: durationValue(rules), meetLink, manageLink }),
+    location: meetLink,
     rules,
     sentAt,
   })
@@ -598,24 +778,20 @@ export const sendBookingCancellationEmail = async (
   const refuse = (detail: string): Promise<BookingEmailOutcome> =>
     failedOutcome({ eventId: event.eventId, kind, detail, subjectToken })
 
-  const guest = guestOf(event)
-  if (guest === null) return refuse('compose guest-missing')
-  if (event.iCalUid === undefined) return refuse('compose calendar-uid-missing')
+  const parts = requireCancellationParts(event)
+  if (!parts.ok) return refuse(parts.detail)
 
+  const { guest, iCalUid } = parts.data
   const content = cancellationEmailContent({ firstName: guest.firstName, slot, rules })
   if (content === null) return refuse('compose slot-unreadable')
 
   const sentAt = input.sentAt ?? new Date()
-  const calendarFile = bookingInvitation({
-    uid: event.iCalUid,
+  const calendarFile = guestInvitationFile({
+    uid: iCalUid,
+    guest,
+    slot,
     sequence: emailSequenceOf({ counter: input.emailCounter, googleSequence: undefined }),
     method: 'CANCEL',
-    organizer: BOOKING_SENDER_EMAIL,
-    organizerName: BOOKING_SENDER_NAME,
-    attendeeEmail: guest.email,
-    attendeeName: guestName(guest),
-    slot,
-    summary: bookingEventTitle(guest),
     description: bookingEmails.ics.cancellationDescription,
     location: undefined,
     rules,
@@ -661,18 +837,11 @@ export const sendBookingReminderEmail = async (input: SendBookingReminderEmailIn
   const refuse = (detail: string): Promise<BookingEmailOutcome> =>
     failedOutcome({ eventId: event.eventId, kind, detail, subjectToken })
 
-  const guest = guestOf(event)
-  if (guest === null) return refuse('compose guest-missing')
-  if (input.meetLink === undefined || input.meetLink.trim() === '') return refuse('compose meet-link-missing')
-  if (input.manageLink === undefined) return refuse('compose manage-link-unset')
+  const parts = requireReminderParts({ event, meetLink: input.meetLink, manageLink: input.manageLink })
+  if (!parts.ok) return refuse(parts.detail)
 
-  const content = reminderEmailContent({
-    firstName: guest.firstName,
-    slot,
-    rules,
-    meetLink: input.meetLink,
-    manageLink: input.manageLink,
-  })
+  const { guest, meetLink, manageLink } = parts.data
+  const content = reminderEmailContent({ firstName: guest.firstName, slot, rules, meetLink, manageLink })
   if (content === null) return refuse('compose slot-unreadable')
 
   return sendComposedEmail({
@@ -685,455 +854,5 @@ export const sendBookingReminderEmail = async (input: SendBookingReminderEmailIn
     calendarFile: undefined,
     sentAt: input.sentAt ?? new Date(),
     subjectToken,
-  })
-}
-
-/** Recipient of an internal notification: the Workspace owner, or `undefined` when unset. */
-const ownerRecipient = (): string | undefined => {
-  try {
-    return readEnv().GOOGLE_CALENDAR_OWNER
-  } catch {
-    return undefined
-  }
-}
-
-/**
- * One optional line of the owner copy, filled whole, or `undefined` when its value is absent.
- *
- * A blank or whitespace-only value counts as absent, exactly like `answerLine` in the event
- * description: the validated copy never shows a label without a value, so the line drops instead,
- * and the value travels trimmed like the answers the event and the Baserow row already carry.
- */
-const ownerLine = (template: string, name: string, value: string | undefined): string | undefined =>
-  value === undefined || value.trim() === '' ? undefined : interpolate(template, { [name]: value.trim() })
-
-/**
- * Drops from an owner body the lines whose value is absent.
- *
- * Every optional line of that copy stands alone on its line, as `{nameLine}`, and its value is the
- * whole line, label included. An absent one leaves no trace: its line and its line break go, and a
- * blank line directly above goes with it, so the body never widens the hole the line left. The lines
- * that stay are filled by {@link interpolate} with the values of the caller.
- *
- * @param body Body of the copy, as the locale writes it.
- * @param absent Names of the optional lines with no value.
- * @returns The body without those lines.
- */
-const withoutAbsentOwnerLines = (body: string, absent: ReadonlySet<string>): string => {
-  const kept: string[] = []
-  for (const line of body.split('\n')) {
-    const placeholder = /^\{(\w+)\}$/.exec(line)?.[1]
-    if (placeholder !== undefined && absent.has(placeholder)) {
-      if (kept[kept.length - 1] === '') kept.pop()
-      continue
-    }
-
-    kept.push(line)
-  }
-
-  return kept.join('\n')
-}
-
-/**
- * The anchors of one owner HTML part: every address of the body, painted like the guest emails.
- *
- * The plain-text part keeps the raw addresses; the HTML part anchors them, under the address itself
- * as its label, and gives each the service-email link colour so no mail client paints it with its
- * own.
- */
-const ownerLinks = (urls: readonly (string | undefined)[]): readonly HtmlLink[] =>
-  urls
-    .filter((url): url is string => url !== undefined && url.trim() !== '')
-    .map((url) => ({ url, label: url, style: `color:${EMAIL_LINK_COLOR}` }))
-
-/**
- * HTML alternative of one internal notification, built from its filled body.
- *
- * The two blocks the guest emails dress apart are empty here: the copy carries no preview line — the
- * subject already names the event, the guest and the slot — and no signature, so an empty string
- * matches no block of the body.
- */
-const ownerHtml = (text: string, links: readonly HtmlLink[]): string =>
-  htmlBody({ text, links, preheader: '', signature: '' })
-
-/** Arguments of {@link ownerNewBookingEmailContent}. */
-export type OwnerNewBookingEmailContentInput = {
-  /** Answers the visitor gave; each optional one becomes its own line when present. */
-  readonly lead: BookingLead
-  /** Slot that was booked. */
-  readonly slot: BookingSlot
-  /** Rules holding the call length and the time zone. */
-  readonly rules: BookingRules
-  /** Meet link of the created event. */
-  readonly meetLink: string
-  /** Address of the leads row in Baserow, absent when it cannot be built. */
-  readonly baserowLink: string | undefined
-}
-
-/**
- * Internal notification of a new booking: subject and both bodies, or `null` when the slot cannot be
- * rendered.
- *
- * The guest, the need and the Meet link always stand; the phone, the structure, the role and the
- * Baserow link each drop their whole line when they have no value.
- *
- * @param input Answers, slot, rules, Meet link and row link.
- * @returns The content to send, or `null` when the slot is unreadable.
- */
-export const ownerNewBookingEmailContent = (input: OwnerNewBookingEmailContentInput): BookingEmailContent | null => {
-  const date = formatBookingDateLabel(input.slot.start, input.rules)
-  const time = formatBookingTimeLabel(input.slot.start, input.rules)
-  if (date === '' || time === '') return null
-
-  const phoneLine = ownerLine(bookingEmails.owner.phoneLine, 'phone', input.lead.phone)
-  const structureLine = ownerLine(bookingEmails.owner.structureLine, 'structure', input.lead.structure)
-  const roleLine = ownerLine(bookingEmails.owner.roleLine, 'role', input.lead.role)
-  const baserowLine = ownerLine(bookingEmails.owner.baserowLine, 'baserowLink', input.baserowLink)
-  const absent = new Set<string>()
-  if (phoneLine === undefined) absent.add('phoneLine')
-  if (structureLine === undefined) absent.add('structureLine')
-  if (roleLine === undefined) absent.add('roleLine')
-  if (baserowLine === undefined) absent.add('baserowLine')
-
-  const values = {
-    guestName: guestName(input.lead),
-    guestEmail: input.lead.email,
-    need: input.lead.need,
-    date,
-    time,
-    duration: durationValue(input.rules),
-    meetLink: input.meetLink,
-    phoneLine: phoneLine ?? '',
-    structureLine: structureLine ?? '',
-    roleLine: roleLine ?? '',
-    baserowLine: baserowLine ?? '',
-  }
-  const text = interpolate(withoutAbsentOwnerLines(bookingEmails.owner.newBooking.body, absent), values)
-
-  return {
-    subject: interpolate(bookingEmails.owner.newBooking.subject, values),
-    text,
-    html: ownerHtml(text, ownerLinks([input.meetLink, input.baserowLink])),
-  }
-}
-
-/** Arguments of {@link ownerRescheduleEmailContent}. */
-export type OwnerRescheduleEmailContentInput = {
-  /** Guest's full name, first name then last name. */
-  readonly guestName: string
-  /** Guest's address. */
-  readonly guestEmail: string
-  /** Start the event left. */
-  readonly previousStart: string
-  /** New slot the event holds. */
-  readonly slot: BookingSlot
-  /** Rules holding the call length and the time zone. */
-  readonly rules: BookingRules
-  /** Meet link of the event, unchanged by the patch. */
-  readonly meetLink: string
-  /** Address of the leads row in Baserow, absent when it cannot be built. */
-  readonly baserowLink: string | undefined
-}
-
-/**
- * Internal notification of a reschedule: subject and both bodies, or `null` when a slot or the
- * previous start cannot be rendered.
- *
- * The new slot comes first under `{date}` and `{time}`; the old one is spelled out above it, so
- * the two are never confused. The Baserow link drops its whole line when it has no value.
- *
- * @param input Guest, previous start, new slot, rules, Meet link and row link.
- * @returns The content to send, or `null` when a slot is unreadable.
- */
-export const ownerRescheduleEmailContent = (input: OwnerRescheduleEmailContentInput): BookingEmailContent | null => {
-  const date = formatBookingDateLabel(input.slot.start, input.rules)
-  const time = formatBookingTimeLabel(input.slot.start, input.rules)
-  const previousDate = formatBookingDateLabel(input.previousStart, input.rules)
-  const previousTime = formatBookingTimeLabel(input.previousStart, input.rules)
-  if (date === '' || time === '' || previousDate === '' || previousTime === '') return null
-
-  const baserowLine = ownerLine(bookingEmails.owner.baserowLine, 'baserowLink', input.baserowLink)
-  const absent = new Set<string>()
-  if (baserowLine === undefined) absent.add('baserowLine')
-
-  const values = {
-    guestName: input.guestName,
-    guestEmail: input.guestEmail,
-    previousDate,
-    previousTime,
-    date,
-    time,
-    duration: durationValue(input.rules),
-    meetLink: input.meetLink,
-    baserowLine: baserowLine ?? '',
-  }
-  const text = interpolate(withoutAbsentOwnerLines(bookingEmails.owner.reschedule.body, absent), values)
-
-  return {
-    subject: interpolate(bookingEmails.owner.reschedule.subject, values),
-    text,
-    html: ownerHtml(text, ownerLinks([input.meetLink, input.baserowLink])),
-  }
-}
-
-/** Arguments of {@link ownerCancellationEmailContent}. */
-export type OwnerCancellationEmailContentInput = {
-  /** Guest's full name, first name then last name. */
-  readonly guestName: string
-  /** Guest's address. */
-  readonly guestEmail: string
-  /** Cancelled slot. */
-  readonly slot: BookingSlot
-  /** Rules holding the time zone. */
-  readonly rules: BookingRules
-  /** Code of the reason the visitor picked, absent when none was given. */
-  readonly reason: BookingCancelReason | undefined
-  /** Address of the leads row in Baserow, absent when it cannot be built. */
-  readonly baserowLink: string | undefined
-}
-
-/**
- * Internal notification of a cancellation: subject and both bodies, or `null` when the slot cannot
- * be rendered.
- *
- * The reason line carries the label of the chip the visitor picked, never free text, and drops its
- * whole line when no reason was given; the Baserow link does the same.
- *
- * @param input Guest, cancelled slot, rules, reason and row link.
- * @returns The content to send, or `null` when the slot is unreadable.
- */
-export const ownerCancellationEmailContent = (
-  input: OwnerCancellationEmailContentInput,
-): BookingEmailContent | null => {
-  const date = formatBookingDateLabel(input.slot.start, input.rules)
-  const time = formatBookingTimeLabel(input.slot.start, input.rules)
-  if (date === '' || time === '') return null
-
-  const reasonLabel = input.reason === undefined ? undefined : BOOKING_CANCEL_REASON_LABELS[input.reason]
-  const reasonLine = ownerLine(bookingEmails.owner.reasonLine, 'reasonLabel', reasonLabel)
-  const baserowLine = ownerLine(bookingEmails.owner.baserowLine, 'baserowLink', input.baserowLink)
-  const absent = new Set<string>()
-  if (reasonLine === undefined) absent.add('reasonLine')
-  if (baserowLine === undefined) absent.add('baserowLine')
-
-  const values = {
-    guestName: input.guestName,
-    guestEmail: input.guestEmail,
-    date,
-    time,
-    reasonLine: reasonLine ?? '',
-    baserowLine: baserowLine ?? '',
-  }
-  const text = interpolate(withoutAbsentOwnerLines(bookingEmails.owner.cancellation.body, absent), values)
-
-  return {
-    subject: interpolate(bookingEmails.owner.cancellation.subject, values),
-    text,
-    html: ownerHtml(text, ownerLinks([input.baserowLink])),
-  }
-}
-
-/** One internal notification, as the shared send path below takes it. */
-type ComposedOwnerEmail = {
-  readonly to: string
-  /**
-   * Builds the content at send time, inside the send path's own `try`: a copy that cannot be filled
-   * answers `null` or throws, and neither ever reaches the caller.
-   */
-  readonly build: () => BookingEmailContent | null
-  readonly sentAt: Date
-  readonly subjectToken: string | undefined
-}
-
-/**
- * Sends one internal notification from the booking alias to the Workspace owner.
- *
- * The message carries the two bodies and no calendar file, and it never marks the event: the marks
- * of the calendar say a guest's message never left, which is not what a failed notification to Mel
- * means — the event's own description already holds the answers.
- *
- * Everything that can fail sits inside one `try`: the content build (a copy edit that leaves a
- * placeholder unanswered throws in `interpolate`), the MIME message and the send call. A build
- * answering `null` means the slot cannot be rendered, and anything thrown, whatever the stage, comes
- * back as `compose failed`; both are non-personal codes the caller logs, so no composing failure can
- * reject after the booking or the management action was already written. A Gmail failure keeps its
- * own code, the same the guest emails log.
- */
-const sendOwnerNotification = async ({
-  to,
-  build,
-  sentAt,
-  subjectToken,
-}: ComposedOwnerEmail): Promise<BookingEmailOutcome> => {
-  try {
-    const content = build()
-    if (content === null) return { ok: false, detail: 'compose slot-unreadable' }
-
-    const message = mimeMessage({
-      from: { name: BOOKING_SENDER_NAME, address: BOOKING_SENDER_EMAIL },
-      replyTo: BOOKING_SENDER_EMAIL,
-      to,
-      sentAt,
-      subject: content.subject,
-      text: content.text,
-      html: content.html,
-    })
-
-    const sent = await sendGmailMessage({ message, subjectToken })
-    return sent.ok ? { ok: true } : { ok: false, detail: failureDetail('gmail', sent) }
-  } catch {
-    return { ok: false, detail: 'compose failed' }
-  }
-}
-
-/** Arguments of {@link sendBookingOwnerNewBookingEmail}. */
-export type SendBookingOwnerNewBookingEmailInput = {
-  /** Answers the visitor gave. */
-  readonly lead: BookingLead
-  /** Slot that was booked. */
-  readonly slot: BookingSlot
-  /** Rules holding the call length, the notice and the time zone. */
-  readonly rules: BookingRules
-  /** Meet link of the created event; absent, no notification is sent. */
-  readonly meetLink: string | undefined
-  /** Id of the leads row, absent when Baserow stored none; without it, no link line. */
-  readonly baserowRowId: number | string | undefined
-  /** Subject token of the current request, from {@link readSubjectToken}. */
-  readonly subjectToken: string | undefined
-  /** Instant the message is written at. Defaults to now; a test passes its own clock. */
-  readonly sentAt?: Date
-}
-
-/**
- * Sends the internal notification of a new booking, addressed to the Workspace owner.
- *
- * @param input Answers, slot, Meet link, row id, rules and token.
- * @returns `{ ok: true }` when the message left, or the code the caller logs.
- */
-export const sendBookingOwnerNewBookingEmail = async (
-  input: SendBookingOwnerNewBookingEmailInput,
-): Promise<BookingEmailOutcome> => {
-  const recipient = ownerRecipient()
-  if (recipient === undefined) return { ok: false, detail: 'compose recipient-missing' }
-
-  const meetLink = input.meetLink
-  if (meetLink === undefined || meetLink.trim() === '') return { ok: false, detail: 'compose meet-link-missing' }
-
-  return sendOwnerNotification({
-    to: recipient,
-    build: () =>
-      ownerNewBookingEmailContent({
-        lead: input.lead,
-        slot: input.slot,
-        rules: input.rules,
-        meetLink,
-        baserowLink: baserowLeadRowUrl(input.baserowRowId),
-      }),
-    sentAt: input.sentAt ?? new Date(),
-    subjectToken: input.subjectToken,
-  })
-}
-
-/** Arguments of {@link sendBookingOwnerRescheduleEmail}. */
-export type SendBookingOwnerRescheduleEmailInput = {
-  /** The event, as the route holds it after the patch it notifies about. */
-  readonly event: BookingEmailEvent
-  /** New slot the event holds. */
-  readonly slot: BookingSlot
-  /** Start the event left. */
-  readonly previousStart: string
-  /** Rules holding the call length, the notice and the time zone. */
-  readonly rules: BookingRules
-  /** Meet link of the event; absent, no notification is sent. */
-  readonly meetLink: string | undefined
-  /** Id of the leads row, as the event carries it; without it, no link line. */
-  readonly baserowRowId: number | string | undefined
-  /** Subject token of the current request, from {@link readSubjectToken}. */
-  readonly subjectToken: string | undefined
-  /** Instant the message is written at. Defaults to now; a test passes its own clock. */
-  readonly sentAt?: Date
-}
-
-/**
- * Sends the internal notification of a reschedule, addressed to the Workspace owner.
- *
- * @param input Event, new slot, previous start, links, row id and rules.
- * @returns `{ ok: true }` when the message left, or the code the caller logs.
- */
-export const sendBookingOwnerRescheduleEmail = async (
-  input: SendBookingOwnerRescheduleEmailInput,
-): Promise<BookingEmailOutcome> => {
-  const recipient = ownerRecipient()
-  if (recipient === undefined) return { ok: false, detail: 'compose recipient-missing' }
-
-  const guest = guestOf(input.event)
-  if (guest === null) return { ok: false, detail: 'compose guest-missing' }
-
-  const meetLink = input.meetLink
-  if (meetLink === undefined || meetLink.trim() === '') return { ok: false, detail: 'compose meet-link-missing' }
-
-  return sendOwnerNotification({
-    to: recipient,
-    build: () =>
-      ownerRescheduleEmailContent({
-        guestName: guestName(guest),
-        guestEmail: guest.email,
-        previousStart: input.previousStart,
-        slot: input.slot,
-        rules: input.rules,
-        meetLink,
-        baserowLink: baserowLeadRowUrl(input.baserowRowId),
-      }),
-    sentAt: input.sentAt ?? new Date(),
-    subjectToken: input.subjectToken,
-  })
-}
-
-/** Arguments of {@link sendBookingOwnerCancellationEmail}. */
-export type SendBookingOwnerCancellationEmailInput = {
-  /** The event, as the route holds it before the deletion it notifies about. */
-  readonly event: BookingEmailEvent
-  /** Cancelled slot. */
-  readonly slot: BookingSlot
-  /** Rules holding the time zone. */
-  readonly rules: BookingRules
-  /** Code of the reason the visitor picked, absent when none was given. */
-  readonly reason: BookingCancelReason | undefined
-  /** Id of the leads row, as the event carries it; without it, no link line. */
-  readonly baserowRowId: number | string | undefined
-  /** Subject token of the current request, from {@link readSubjectToken}. */
-  readonly subjectToken: string | undefined
-  /** Instant the message is written at. Defaults to now; a test passes its own clock. */
-  readonly sentAt?: Date
-}
-
-/**
- * Sends the internal notification of a cancellation, addressed to the Workspace owner.
- *
- * @param input Event, cancelled slot, reason, row id and rules.
- * @returns `{ ok: true }` when the message left, or the code the caller logs.
- */
-export const sendBookingOwnerCancellationEmail = async (
-  input: SendBookingOwnerCancellationEmailInput,
-): Promise<BookingEmailOutcome> => {
-  const recipient = ownerRecipient()
-  if (recipient === undefined) return { ok: false, detail: 'compose recipient-missing' }
-
-  const guest = guestOf(input.event)
-  if (guest === null) return { ok: false, detail: 'compose guest-missing' }
-
-  return sendOwnerNotification({
-    to: recipient,
-    build: () =>
-      ownerCancellationEmailContent({
-        guestName: guestName(guest),
-        guestEmail: guest.email,
-        slot: input.slot,
-        rules: input.rules,
-        reason: input.reason,
-        baserowLink: baserowLeadRowUrl(input.baserowRowId),
-      }),
-    sentAt: input.sentAt ?? new Date(),
-    subjectToken: input.subjectToken,
   })
 }
