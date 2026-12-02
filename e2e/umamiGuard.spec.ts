@@ -42,7 +42,7 @@ test('the guard answers the analytics gate on the fixture context without reachi
 }) => {
   const originRequests = listenForOriginRequests(context)
 
-  seedStoredConsent(page, true)
+  await seedStoredConsent(page, true)
   const trackerPromise = page.waitForResponse(`**${UMAMI_TRACKER_SRC}`)
   const recorderPromise = page.waitForResponse(`**${UMAMI_RECORDER_SRC}`)
   await page.goto('/')
@@ -67,7 +67,7 @@ test('a hand-made context gets the same guard when it is created with `newGuarde
     const originRequests = listenForOriginRequests(context)
 
     const page = await context.newPage()
-    seedStoredConsent(page, true)
+    await seedStoredConsent(page, true)
     const trackerPromise = page.waitForResponse(`**${UMAMI_TRACKER_SRC}`)
     await page.goto('/')
     const tracker = await trackerPromise

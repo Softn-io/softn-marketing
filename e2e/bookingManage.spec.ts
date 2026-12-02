@@ -33,6 +33,7 @@
  * `.env*` file.
  */
 import { expect, newGuardedContext, test, type Locator, type Page } from './support/test'
+import { awaitConsentUiSettled } from './support/consent'
 import { AxeBuilder } from '@axe-core/playwright'
 import { bookingManageToken, verifyBookingManageToken } from '../lib/booking/manageToken'
 import { bookingManage } from '../locales/fr/bookingManage'
@@ -213,6 +214,10 @@ test.describe('rendez-vous page: accessibility (WCAG 2.1 AA)', () => {
         await page.goto(path)
         await expect(page.getByRole('main')).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
+        // The consent banner is part of the audited page and its card fades in over the page: axe
+        // composites a text painted mid-fade into a contrast violation no visitor reads, so the
+        // banner's entrance has to settle before the audit reads the painted colours.
+        await awaitConsentUiSettled(page)
         const results = await new AxeBuilder({ page }).withTags([...WCAG_AA_TAGS]).analyze()
         for (const violation of results.violations) {
           found.push(

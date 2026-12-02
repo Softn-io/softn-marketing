@@ -40,6 +40,8 @@ const filled = (template: string): string => template.replaceAll('{assistantName
 
 const agentSection = (page: Page) => page.locator(`section#${AGENT_ID}`)
 const timeline = (page: Page) => page.locator(`#${TIMELINE_ID}`)
+/** The method diagram's track, which the island switches to its pinned mode once it has mounted. */
+const diagramTrack = (page: Page) => page.locator('[data-diagram-track]')
 
 /** Resolves once the browser has had a frame to apply the current scroll position. */
 const nextFrame = (page: Page): Promise<void> =>
@@ -240,8 +242,8 @@ const PACKAGE_FONT_WEIGHTS = [400, 500, 600, 700, 800]
  * exactly as a returning visitor sees it, banner out of the way. The banner itself is covered by
  * `cookieConsent.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 test.describe('agent shell: rendering and order', () => {
@@ -868,6 +870,12 @@ test.describe('agent shell: timeline parallax', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
     await page.goto('/preview')
     await expect(agentSection(page)).toBeVisible()
+    // The diagram island switches its track to the pinned mode on mount (250vh), which moves every
+    // section below it — the agent section included — by more than a viewport, and the font swap
+    // moves the text above it once more. Read the document top only once both have settled: a top
+    // read before them would send every stage below to a scroll offset computed from a stale page.
+    await expect(diagramTrack(page)).toHaveAttribute('data-motion', 'scroll')
+    await page.evaluate(() => document.fonts.ready)
     const documentTop = await agentDocumentTop(page)
     const viewportHeight = await page.evaluate(() => window.innerHeight)
 

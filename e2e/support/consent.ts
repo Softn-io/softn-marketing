@@ -19,9 +19,12 @@ export const CONSENT_STORAGE_KEY = 'softn-consent'
  * serves its Umami requests with an inert body. It covers nothing else — an `APIRequestContext` is
  * never routed, so the guarded `request` fixture, `page.request` and `context.request` refuse a
  * `/m/*` or Umami-origin target before any request leaves.
+ *
+ * Await the returned promise: an unawaited call is still in flight when a test that ends at once
+ * tears its context down, and Playwright fails that test with the teardown reason.
  */
-export const seedStoredConsent = (page: Page, audience: boolean = false): void => {
-  page.addInitScript(
+export const seedStoredConsent = async (page: Page, audience: boolean = false): Promise<void> => {
+  await page.addInitScript(
     ({ key, audience: choice }) =>
       localStorage.setItem(key, JSON.stringify({ version: 1, audience: choice, decidedAt: new Date().toISOString() })),
     { key: CONSENT_STORAGE_KEY, audience },

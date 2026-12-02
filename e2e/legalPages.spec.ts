@@ -84,8 +84,8 @@ const awaitFonts = async (page: Page): Promise<void> => {
  * itself, including its axe audit, is covered by `cookieConsent.spec.ts` and
  * `accessibility.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 test.describe('legal pages: reachable from the footer', () => {

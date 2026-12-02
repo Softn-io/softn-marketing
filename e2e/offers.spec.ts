@@ -62,8 +62,8 @@ const tabTo = async (page: Page, target: Locator): Promise<void> => {
  * first, so the suite exercises the page exactly as a returning visitor sees it, banner out of the
  * way. The banner itself is covered by `cookieConsent.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 test.describe('offers: structure and copy', () => {
@@ -286,7 +286,7 @@ test.describe('offers: pointer tilt', () => {
     const context = await newGuardedContext(browser, { ...devices['Pixel 5'] })
     const page = await context.newPage()
     // The fixture-page seed in `beforeEach` does not reach this hand-made context.
-    seedStoredConsent(page)
+    await seedStoredConsent(page)
     await page.goto('/preview')
     await card(page, 0).scrollIntoViewIfNeeded()
     const media = await page.evaluate(() => ({

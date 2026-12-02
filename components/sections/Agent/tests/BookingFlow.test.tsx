@@ -485,7 +485,9 @@ describe('Booking flow steps', () => {
     const anchors = [...region().querySelectorAll<HTMLElement>('[data-booking-focus]')]
     expect(anchors).toHaveLength(1)
     expect(anchors[0]?.getAttribute('aria-pressed')).toBe('true')
-    expect(document.activeElement).toBe(anchors[0])
+    // The chooser renders with the availability, and the focus effect runs on the commit that
+    // follows: the chips being on screen does not mean the move has already happened.
+    await waitFor(() => expect(document.activeElement).toBe(anchors[0]))
   })
 
   it('preselects the first day holding a free slot, and picks a time in one tap', async () => {

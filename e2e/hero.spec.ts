@@ -28,8 +28,8 @@ import { hero } from '../locales/fr/hero'
  * inside the hero's painted-background contrast sample at common viewports. Every test here seeds a
  * valid stored choice first; the banner itself is covered by `cookieConsent.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 const SECONDARY = hero.cta.secondary

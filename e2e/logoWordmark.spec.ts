@@ -29,8 +29,8 @@ import { nav } from '../locales/fr/hero'
  * drawer suites it covers are not about the banner. Every test here seeds a valid stored choice
  * first; the banner itself is covered by `cookieConsent.spec.ts`.
  */
-test.beforeEach(({ page }) => {
-  seedStoredConsent(page)
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
 })
 
 /** The wordmark's own text: the site name and its suffix. */
