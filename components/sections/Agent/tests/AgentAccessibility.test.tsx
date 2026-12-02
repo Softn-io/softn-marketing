@@ -14,17 +14,30 @@ import { Agent } from '../Agent'
 
 const filled = (template: string): string => template.replaceAll('{assistantName}', ASSISTANT_NAME)
 
+/**
+ * Renders the section and waits for the lazy conversation island.
+ *
+ * The island arrives through `next/dynamic` with SSR off, so the section first shows the
+ * server-rendered welcome exchange and the composer mounts one import later; waiting on the composer
+ * keeps every query below reading the mounted conversation.
+ */
+const renderSection = async (): Promise<ReturnType<typeof render>> => {
+  const view = render(<Agent />)
+  await screen.findByLabelText(agent.inputLabel)
+  return view
+}
+
 afterEach(cleanup)
 
 describe('Agent accessibility', () => {
-  it('is a region named by its single h2', () => {
-    const { container } = render(<Agent />)
+  it('is a region named by its single h2', async () => {
+    const { container } = await renderSection()
     const region = screen.getByRole('region', { name: filled(agent.title) })
     expect(region).toBe(container.querySelector('section'))
   })
 
-  it('takes focus only on the real controls: input, send button and chips', () => {
-    render(<Agent />)
+  it('takes focus only on the real controls: input, send button and chips', async () => {
+    await renderSection()
     const input = screen.getByLabelText(agent.inputLabel)
     input.focus()
     expect(document.activeElement).toBe(input)
@@ -39,8 +52,8 @@ describe('Agent accessibility', () => {
     expect(document.activeElement).toBe(chip)
   })
 
-  it('keeps every decorative element out of the accessibility tree and the tab order', () => {
-    const { container } = render(<Agent />)
+  it('keeps every decorative element out of the accessibility tree and the tab order', async () => {
+    const { container } = await renderSection()
     const hidden = container.querySelectorAll('[aria-hidden="true"]')
     expect(hidden.length).toBeGreaterThanOrEqual(3) // glow, status dot, send icon
     for (const element of hidden) {
@@ -49,15 +62,15 @@ describe('Agent accessibility', () => {
     }
   })
 
-  it('names the message list and each speaker run', () => {
-    render(<Agent />)
+  it('names the message list and each speaker run', async () => {
+    await renderSection()
     const conversation = screen.getByRole('list', { name: filled(chatbot.panel.ariaLabel) })
     const speakerRun = within(conversation).getByRole('list', { name: filled(agent.speaker.assistant) })
     expect(within(speakerRun).getAllByRole('listitem')).toHaveLength(2)
   })
 
-  it('carries no heading below the section h2', () => {
-    const { container } = render(<Agent />)
+  it('carries no heading below the section h2', async () => {
+    const { container } = await renderSection()
     expect(container.querySelectorAll('h3, h4, h5, h6')).toHaveLength(0)
     expect(container.querySelectorAll('h2')).toHaveLength(1)
   })

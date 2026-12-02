@@ -39,6 +39,16 @@ const TIMELINE_ID = 'method-timeline'
 const filled = (template: string): string => template.replaceAll('{assistantName}', ASSISTANT_NAME)
 
 const agentSection = (page: Page) => page.locator(`section#${AGENT_ID}`)
+
+/**
+ * Resolves once the conversation island has mounted.
+ *
+ * The island is loaded on the client, one chunk after the document, so its composer is the last
+ * piece of the section to appear: the raw style reads below wait for it instead of racing the import.
+ */
+const waitForConversation = async (page: Page): Promise<void> => {
+  await expect(agentSection(page).getByRole('textbox', { name: agent.inputLabel })).toBeVisible()
+}
 const timeline = (page: Page) => page.locator(`#${TIMELINE_ID}`)
 /** The method diagram's track, which the island switches to its pinned mode once it has mounted. */
 const diagramTrack = (page: Page) => page.locator('[data-diagram-track]')
@@ -138,8 +148,9 @@ type AgentStyles = {
   send: { width: number; height: number; borderRadius: number; color: string; borderColor: string }
 }
 
-const readAgentStyles = (page: Page): Promise<AgentStyles> =>
-  page.evaluate((id) => {
+const readAgentStyles = async (page: Page): Promise<AgentStyles> => {
+  await waitForConversation(page)
+  return page.evaluate((id) => {
     const px = (value: string): number => Number.parseFloat(value)
     const section = document.getElementById(id)
     if (section === null) throw new Error('agent section missing')
@@ -227,6 +238,7 @@ const readAgentStyles = (page: Page): Promise<AgentStyles> =>
       },
     }
   }, AGENT_ID)
+}
 
 /* --- 4a-1: values of the @softnio-labs/tokens package (0.3.1), read from its source files. --- */
 const PACKAGE_SPACES = [0, 4, 8, 16, 20, 24, 32, 40, 48, 64, 80, 96]
@@ -256,6 +268,7 @@ test.describe('agent shell: rendering and order', () => {
     await page.goto('/preview')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
+    await waitForConversation(page)
 
     const order = await page.evaluate(
       ([agentId, methodId]) => {

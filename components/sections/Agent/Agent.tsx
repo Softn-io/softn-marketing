@@ -1,6 +1,6 @@
 import { SECTION_IDS } from '@/lib/navigation/anchors'
 import { agent } from '@/locales/fr/agent'
-import { AgentConversation } from './AgentConversation'
+import { AgentConversationLoader } from './AgentConversationLoader'
 import { withAssistantName } from './data/agentMessages'
 import styles from './styles/Agent.module.css'
 
@@ -12,8 +12,8 @@ const HEADING_ID = 'agent-title'
  * island with its messages, waiting state, chips and composer.
  *
  * Every string comes from `locales/fr/agent.ts` and `locales/fr/chatbot.ts`. The section itself stays
- * a server component; only {@link AgentConversation} is a client island, and the decorative glow and
- * the animations are pure CSS.
+ * a server component; {@link AgentConversationLoader} mounts the client island on demand, and the
+ * decorative glow and the animations are pure CSS.
  */
 export const Agent = () => (
   <section id={SECTION_IDS.agent} aria-labelledby={HEADING_ID} className={styles.section}>
@@ -27,7 +27,7 @@ export const Agent = () => (
         {withAssistantName(agent.title)}
       </h2>
       <div data-umami-block="chatbot">
-        <AgentConversation />
+        <AgentConversationLoader />
       </div>
     </div>
   </section>
