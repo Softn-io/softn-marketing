@@ -1,7 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { isPreviewRouteEnabled } from './preview'
 
+let errorSpy: MockInstance
+
+beforeEach(() => {
+  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
 
@@ -39,9 +46,11 @@ describe('isPreviewRouteEnabled', () => {
     expect(isPreviewRouteEnabled()).toBe(false)
   })
 
-  it('fails closed on a malformed flag: the validated read rejects it', () => {
+  it('fails closed on a malformed flag, which never opens the route', () => {
     vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('ENABLE_PREVIEW_ROUTE', 'yes')
-    expect(() => isPreviewRouteEnabled()).toThrow(/Invalid environment variables/)
+
+    expect(isPreviewRouteEnabled()).toBe(false)
+    expect(errorSpy).toHaveBeenCalled()
   })
 })

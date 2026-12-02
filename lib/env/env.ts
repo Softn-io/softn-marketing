@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Result } from '@/types/result'
 
 /**
  * Treats an empty or whitespace-only value as unset, so a copied `.env.example` with empty
@@ -209,21 +210,58 @@ const EnvSchema = z.object({
 export type Env = z.infer<typeof EnvSchema>
 
 /**
- * Validates the current process environment and returns the parsed values.
+ * Names of the schema keys the parse rejected, deduplicated.
  *
- * Request-time decisions must call this instead of {@link env} so the running
- * server evaluates its own environment, not the one captured when the module
- * was first imported.
- *
- * @throws If a variable is missing or malformed.
+ * Only the names leave this module: a Zod issue can carry the received value, so its message is
+ * never read.
  */
-export const readEnv = (): Env => {
-  const result = EnvSchema.safeParse(process.env)
-  if (!result.success) {
-    throw new Error(`Invalid environment variables: ${result.error.message}`)
+const invalidKeyNames = (error: z.ZodError): readonly string[] => [
+  ...new Set(error.issues.map((issue) => issue.path.map(String).join('.')).filter((name) => name !== '')),
+]
+
+/**
+ * Error already logged, so one malformed variable prints one line instead of one per reader.
+ *
+ * Explicit module-level memo: the process-lifetime state keeps a broken environment from flooding
+ * the logs of every surface that reads it.
+ */
+let loggedError: string | null = null
+
+/**
+ * Validates the current process environment.
+ *
+ * Every request-time decision calls this, so the running server evaluates its own environment. A
+ * malformed variable is a recoverable failure: the caller answers its generic error or
+ * not-configured path instead of the module throwing at import time. The error names the invalid
+ * keys only, never their values, and its first occurrence is logged here — the single place this
+ * module logs.
+ *
+ * @returns The parsed values, or the names of the invalid keys.
+ */
+export const readEnv = (): Result<Env, string> => {
+  const parsed = EnvSchema.safeParse(process.env)
+  if (parsed.success) return { ok: true, data: parsed.data }
+
+  const error = `Invalid environment variables: ${invalidKeyNames(parsed.error).join(', ')}`
+  if (error !== loggedError) {
+    loggedError = error
+    console.error(`[env] ${error}`)
   }
-  return result.data
+
+  return { ok: false, error }
 }
 
-/** Startup snapshot for consumers that read the environment once at import time. */
-export const env = readEnv()
+/**
+ * Reads one validated variable of the current process environment.
+ *
+ * The single accessor for a caller that needs one value: a missing or malformed variable answers
+ * `undefined`, so the caller keeps its own fail-closed path instead of catching a throw.
+ *
+ * @param name Name of the variable, as the schema declares it.
+ * @returns The validated value, or `undefined` when the variable is unset or the environment is
+ *   invalid.
+ */
+export const readEnvValue = <K extends keyof Env>(name: K): Env[K] | undefined => {
+  const result = readEnv()
+  return result.ok ? result.data[name] : undefined
+}
