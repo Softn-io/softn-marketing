@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@components/ui/Button'
 import { prefersReducedMotion } from '@/lib/browser/motion'
 import { chatbot } from '@/locales/fr/chatbot'
-import { type BookingEditChoice, type BookingRecapRow, type BookingStep } from './hooks/useBookingFlow'
+import { type BookingEditChoice, type BookingRecapRow } from './data/bookingScript'
+import type { BookingStep } from './data/bookingQuestions'
 import styles from './styles/Booking.module.css'
 
 /**
