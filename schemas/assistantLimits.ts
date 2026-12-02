@@ -7,6 +7,8 @@
  * constants so both sides share one source of truth.
  */
 
+import { isRecord } from '@/lib/text/values'
+
 /** Longest question the assistant accepts, in characters. Exposed for the `{max}` copy. */
 export const ASSISTANT_QUESTION_MAX_LENGTH = 500
 
@@ -49,9 +51,6 @@ export type AssistantErrorResponse = {
   /** Generic error code, mapped to locale copy. */
   error: AssistantErrorCode
 }
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
  * Checks that a parsed JSON body is the `{ answer: string }` success shape.

@@ -38,4 +38,14 @@ describe('getWaitlistEmailError', () => {
   it.each(['mel', 'mel@', '@example.fr', 'mel@example', 'mel @example.fr'])('reports %s as invalid', (value) => {
     expect(getWaitlistEmailError(value)).toBe('invalid')
   })
+
+  it.each(['a@b.c', 'a@b.c.d', 'a@b.'])('refuses %s, like the contact and booking forms do', (value) => {
+    // One shared rule (`lib/text/email.ts`): the label after the final dot needs two characters and
+    // carries no dot, so those typos are caught before a round trip.
+    expect(getWaitlistEmailError(value)).toBe('invalid')
+  })
+
+  it.each(['a@b.fr', 'a@b.co.uk', 'prenom.nom+tag@sous.domaine.io'])('accepts the normal address %s', (value) => {
+    expect(getWaitlistEmailError(value)).toBeNull()
+  })
 })
