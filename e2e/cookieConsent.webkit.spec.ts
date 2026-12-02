@@ -27,9 +27,9 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: DIALOG_TITLE })
 const footerCookieButton = (page: Page) => page.getByRole('button', { name: FOOTER_BUTTON })
 const savedStatus = (page: Page) => page.locator('body > p[role="status"]')
 
-/** A valid record dated now. */
-const seedConsent = (page: Page, audience: boolean): void => {
-  page.addInitScript(
+/** Seeds a valid consent record before any page script runs. Await it before navigating. */
+const seedConsent = async (page: Page, audience: boolean): Promise<void> => {
+  await page.addInitScript(
     ({ key, audience: choice }) =>
       localStorage.setItem(key, JSON.stringify({ version: 1, audience: choice, decidedAt: new Date().toISOString() })),
     { key: STORAGE_KEY, audience },
@@ -63,7 +63,7 @@ test('banner accept flow works on WebKit', async ({ page }) => {
 })
 
 test('footer click opens the dialog and Escape returns focus to the never-focused button', async ({ page }) => {
-  seedConsent(page, false)
+  await seedConsent(page, false)
   await page.goto('/')
   await page.waitForLoadState('networkidle')
 

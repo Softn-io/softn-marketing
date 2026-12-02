@@ -125,10 +125,10 @@ test.describe('legal pages: metadata and document structure', () => {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(entry.content.title)
       await expect(page.getByRole('heading')).toHaveCount(1 + entry.content.sections.length)
       const headings = await page.getByRole('heading').all()
-      headings.forEach((heading, index) => {
+      for (const [index, heading] of headings.entries()) {
         const wanted = index === 0 ? entry.content.title : (entry.content.sections[index - 1]?.title ?? '')
-        expect(heading, `heading ${String(index)} carries the copy's own title`).toHaveText(wanted)
-      })
+        await expect(heading, `heading ${String(index)} carries the copy's own title`).toHaveText(wanted)
+      }
 
       // The last-updated line: each page shows the date its data module renders (`legalSections.ts`
       // fills the `{date}` parameter from its own ISO constants, one for the notice, one for the
