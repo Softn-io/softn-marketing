@@ -363,15 +363,19 @@ test.describe('header: desktop', () => {
     // The self-hosted fonts swap after load and move every text block: measure the hero CTA
     // against the settled layout (the same swap moves the sections the scroll-spy reads).
     await page.evaluate(() => document.fonts.ready)
-    // The header CTA is only clickable once the hero CTA has scrolled out of view (ScrollRevealCta).
+    // The header CTA is only clickable once the hero CTA has scrolled out of view (ScrollRevealCta),
+    // and the reveal has to have landed before the click reads the wrapper's box.
     await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'hidden')
-    await page.evaluate((id) => {
-      const el = document.getElementById(id)
-      if (el === null) throw new Error('hero CTA missing')
-      window.scrollTo(0, window.scrollY + el.getBoundingClientRect().bottom + 40)
-    }, HERO_CTA_ID)
-    await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'visible')
-    await headerCta(page, CTA_LONG).click()
+    await revealHeaderCta(page)
+    /*
+     * `scroll: 'none'`: the click must not move the page. The CTA sits inside the sticky header, at the
+     * top of the viewport, inside the `scroll-padding-top` band the stylesheet keeps clear for the
+     * header — so the action's own scroll-into-view treats it as out of view and re-centers it, a
+     * ~400 px scroll back up. That brings the hero CTA on screen again, ScrollRevealCta hides the
+     * header CTA again, and the click, retried against an invisible target, could only end on the test
+     * timeout. The revealed position is this test's premise, so the click is taken where it is painted.
+     */
+    await headerCta(page, CTA_LONG).click({ scroll: 'none' })
     await expect(page).toHaveURL(/#assistant$/)
     expect(errors).toEqual([])
   })
