@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { readEnv } from '@/lib/env/env'
+import { readEnvValue } from '@/lib/env/env'
+import { isTimeoutError } from '@/lib/http/errors'
 
 /**
  * EU regional chat completions endpoint of the Mistral AI API, so inference runs in Mistral's
@@ -128,9 +129,6 @@ const delay = (milliseconds: number): Promise<void> =>
 /** Time left before the overall deadline, floored at zero. */
 const remainingBudget = (deadline: number): number => Math.max(0, deadline - Date.now())
 
-const isTimeoutError = (error: unknown): boolean =>
-  error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
-
 /**
  * Sends one chat completion request and validates the response shape.
  *
@@ -194,14 +192,7 @@ const sendChatCompletion = async (apiKey: string, request: MistralRequest, timeo
  * @returns The answer text, or a failure carrying the last attempt's HTTP status when it got one.
  */
 export const requestChatCompletion = async (request: MistralRequest): Promise<MistralResult> => {
-  let environment: ReturnType<typeof readEnv>
-  try {
-    environment = readEnv()
-  } catch {
-    return { ok: false, error: 'not-configured' }
-  }
-
-  const apiKey = environment.MISTRAL_API_KEY
+  const apiKey = readEnvValue('MISTRAL_API_KEY')
   if (apiKey === undefined) return { ok: false, error: 'not-configured' }
 
   const timeoutMs = request.timeoutMs ?? MISTRAL_TIMEOUT_MS

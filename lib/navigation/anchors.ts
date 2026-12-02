@@ -13,7 +13,7 @@ export const SECTION_IDS = {
 } as const
 
 /**
- * Element id of the hero's primary call to action. The hero (#10) must render it on that CTA so the
+ * Element id of the hero's primary call to action. The hero must render it on that CTA so the
  * header can reveal its own CTA once the hero one has scrolled out of view.
  */
 export const HERO_CTA_ID = 'hero-cta'

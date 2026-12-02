@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseMarkdownDocument, type Frontmatter } from './frontmatter'
-import type { Result } from './result'
+import type { Result } from '@/types/result'
 
 /** Reserved OKF filenames that are not concepts: an index listing and a changelog (OKF §3.1). */
 const RESERVED_FILENAMES = new Set(['index.md', 'log.md'])
