@@ -10,11 +10,24 @@ import { groupMessagesBySpeaker } from '../data/agentMessages'
 /** A rendered text with its `{assistantName}` placeholders filled, as the section renders it. */
 const filled = (template: string): string => template.replaceAll('{assistantName}', ASSISTANT_NAME)
 
+/**
+ * Renders the section and waits for the lazy conversation island.
+ *
+ * The island arrives through `next/dynamic` with SSR off, so the section first shows the
+ * server-rendered welcome exchange and the composer mounts one import later; waiting on the composer
+ * keeps every query below reading the mounted conversation.
+ */
+const renderSection = async (): Promise<ReturnType<typeof render>> => {
+  const view = render(<Agent />)
+  await screen.findByLabelText(agent.inputLabel)
+  return view
+}
+
 afterEach(cleanup)
 
 describe('Agent', () => {
-  it('is the assistant section, named by its single h2 filled with the assistant name', () => {
-    const { container } = render(<Agent />)
+  it('is the assistant section, named by its single h2 filled with the assistant name', async () => {
+    const { container } = await renderSection()
     const section = container.querySelector('section')
     expect(section?.getAttribute('id')).toBe(SECTION_IDS.agent)
     expect(section?.getAttribute('id')).toBe('assistant')
@@ -25,16 +38,16 @@ describe('Agent', () => {
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
   })
 
-  it('renders the eyebrow with the assistant name and a decorative status dot', () => {
-    render(<Agent />)
+  it('renders the eyebrow with the assistant name and a decorative status dot', async () => {
+    await renderSection()
     const eyebrow = screen.getByText(filled(agent.eyebrow))
     const dot = eyebrow.querySelector('span[aria-hidden="true"]')
     expect(dot).not.toBeNull()
     expect(dot?.textContent).toBe('')
   })
 
-  it('groups the two welcome messages under one speaker label, in order', () => {
-    const { container } = render(<Agent />)
+  it('groups the two welcome messages under one speaker label, in order', async () => {
+    const { container } = await renderSection()
     const list = container.querySelector('ol')
     expect(list).not.toBeNull()
     if (list === null) return
@@ -48,8 +61,8 @@ describe('Agent', () => {
     expect(messages.map((message) => message.textContent)).toEqual(texts)
   })
 
-  it('shows the assistant speaker label once and keeps every message attributable to it', () => {
-    render(<Agent />)
+  it('shows the assistant speaker label once and keeps every message attributable to it', async () => {
+    await renderSection()
     expect(screen.getAllByText(filled(agent.speaker.assistant))).toHaveLength(1)
 
     const group = screen.getByRole('list', { name: filled(agent.speaker.assistant) })
@@ -59,15 +72,15 @@ describe('Agent', () => {
     )
   })
 
-  it('names the conversation as one polite live region', () => {
-    render(<Agent />)
+  it('names the conversation as one polite live region', async () => {
+    await renderSection()
     const list = screen.getByRole('list', { name: filled(chatbot.panel.ariaLabel) })
     expect(list.getAttribute('aria-live')).toBe('polite')
     expect(list.getAttribute('aria-relevant')).toBe('additions text')
   })
 
-  it('renders every suggested question as a focusable button', () => {
-    render(<Agent />)
+  it('renders every suggested question as a focusable button', async () => {
+    await renderSection()
     const chips = screen.getByRole('list', { name: chatbot.suggestionsLabel })
     expect(chips.tagName).toBe('UL')
 
@@ -82,8 +95,8 @@ describe('Agent', () => {
     })
   })
 
-  it('marks the booking chip by identity and styles it apart from the question chips', () => {
-    render(<Agent />)
+  it('marks the booking chip by identity and styles it apart from the question chips', async () => {
+    await renderSection()
     const chips = screen.getByRole('list', { name: chatbot.suggestionsLabel })
     const buttons = within(chips).getAllByRole('button')
 
@@ -98,8 +111,8 @@ describe('Agent', () => {
     )
   })
 
-  it('labels the question input and submits it through a real form', () => {
-    render(<Agent />)
+  it('labels the question input and submits it through a real form', async () => {
+    await renderSection()
     const input = screen.getByLabelText(agent.inputLabel)
     expect(input.tagName).toBe('INPUT')
     expect(input.getAttribute('placeholder')).toBe(agent.inputPlaceholder)
@@ -113,8 +126,8 @@ describe('Agent', () => {
     expect((send as HTMLButtonElement).disabled, 'an empty question cannot be sent').toBe(true)
   })
 
-  it('renders the scope and privacy notes under the composer as the input description', () => {
-    render(<Agent />)
+  it('renders the scope and privacy notes under the composer as the input description', async () => {
+    await renderSection()
     const input = screen.getByLabelText(agent.inputLabel)
     const describedBy = input.getAttribute('aria-describedby')
     expect(describedBy, 'the input is described by its notes').toBeTruthy()
@@ -133,8 +146,8 @@ describe('Agent', () => {
     }
   })
 
-  it('holds no copy of its own: every rendered text comes from the locales', () => {
-    const { container } = render(<Agent />)
+  it('holds no copy of its own: every rendered text comes from the locales', async () => {
+    const { container } = await renderSection()
     const allowed = [
       agent.eyebrow,
       agent.title,

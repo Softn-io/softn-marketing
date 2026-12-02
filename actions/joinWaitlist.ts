@@ -1,7 +1,7 @@
 'use server'
 
 import { createBaserowRow } from '@/lib/baserow/baserow'
-import { readEnv } from '@/lib/env/env'
+import { readEnvValue } from '@/lib/env/env'
 import { WaitlistSubmissionSchema } from '@/schemas/waitlist'
 import { WAITLIST_FIELDS, WAITLIST_MIN_DELAY_MS, WAITLIST_SOURCE, type WaitlistResult } from '@/schemas/waitlistLimits'
 
@@ -49,7 +49,7 @@ export const joinWaitlist = async (_previous: WaitlistResult | null, formData: F
     const { email, honeypot, renderedAt } = parsed.data
     if (honeypot !== '' || isSubmittedTooFast(renderedAt)) return { ok: true }
 
-    const tableId = readEnv().BASEROW_WAITLIST_TABLE_ID
+    const tableId = readEnvValue('BASEROW_WAITLIST_TABLE_ID')
     if (tableId === undefined) return { ok: false, error: 'server' }
 
     const result = await createBaserowRow({

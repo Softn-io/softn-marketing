@@ -8,6 +8,8 @@
  * constants so both sides share one source of truth.
  */
 
+import { getEmailProblem } from '@/lib/text/email'
+
 /** Form field names of the waitlist submission, shared by the client form and the Server Action. */
 export const WAITLIST_FIELDS = {
   email: 'email',
@@ -36,21 +38,16 @@ export type WaitlistAction = (previous: WaitlistResult | null, formData: FormDat
 /** Problem the form can report on the e-mail field, mapped to locale copy by the client. */
 export type WaitlistEmailError = 'empty' | 'invalid'
 
-/** Catches the typos worth reporting before a round trip; the server schema stays authoritative. */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 /**
  * Checks the e-mail field before submitting, without Zod: the client bundle must not load it.
  *
- * Mirrors the server schema's first two failure modes only; the server re-validates everything it
- * stores. Surrounding whitespace is ignored, as the server trims before validating.
+ * The rule is the shared one (`lib/text/email.ts`), so the waitlist, the contact form and the
+ * booking form never disagree about an address: the label after the final dot needs at least two
+ * characters and carries no dot, which refuses `a@b.c` and `a@b.c.d` before any round trip. The
+ * server re-validates everything it stores.
  *
  * @param value Raw field value.
  * @returns `empty` for a blank value, `invalid` for a malformed address, `null` when accepted.
  */
-export const getWaitlistEmailError = (value: string): WaitlistEmailError | null => {
-  const trimmed = value.trim()
-  if (trimmed === '') return 'empty'
-  if (!EMAIL_PATTERN.test(trimmed)) return 'invalid'
-  return null
-}
+export const getWaitlistEmailError = (value: string): WaitlistEmailError | null =>
+  getEmailProblem(value, WAITLIST_EMAIL_MAX_LENGTH)

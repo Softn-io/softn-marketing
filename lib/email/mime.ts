@@ -25,6 +25,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { SITE_URL } from '@/lib/site/site'
+import { escapeHtml } from '@/lib/text/values'
 import {
   EMAIL_FOOTER_TEXT_COLOR,
   EMAIL_LINK_COLOR,
@@ -57,19 +58,6 @@ const ENCODED_WORD_WRAPPER_LENGTH = 12
 
 /** Octets of base64 per line of a body part, the usual width of a mail body. */
 const BASE64_LINE_OCTETS = 76
-
-/** Escapes of the five characters HTML reads, applied to every value of the HTML body. */
-const HTML_ESCAPES: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-}
-
-/** Escapes one value so it stays text inside the HTML body. */
-const escapeHtml = (value: string): string =>
-  value.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character] ?? character)
 
 /**
  * Escapes one value for a header.

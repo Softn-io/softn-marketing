@@ -4,6 +4,7 @@ import {
   ASSISTANT_RATE_LIMIT_MAX_REQUESTS,
   ASSISTANT_RATE_LIMIT_POLICY,
   ASSISTANT_RATE_LIMIT_WINDOW_MS,
+  BOOKING_RATE_LIMIT_POLICY,
   checkRateLimit,
   trustedClientIp,
 } from './rateLimit'
@@ -40,6 +41,20 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+})
+
+describe('rate-limit policies', () => {
+  it('counts every surface in its own bucket, under its own prefix', () => {
+    // The invariant the policies exist for: no surface can silently count in another one's bucket.
+    expect(BOOKING_RATE_LIMIT_POLICY.keyPrefix).not.toBe(ASSISTANT_RATE_LIMIT_POLICY.keyPrefix)
+    expect(BOOKING_RATE_LIMIT_POLICY.keyPrefix).toBe('booking:rl:')
+    expect(ASSISTANT_RATE_LIMIT_POLICY.keyPrefix).toBe('assistant:rl:')
+  })
+
+  it('keeps the booking window and cap the booking surfaces have always had', () => {
+    expect(BOOKING_RATE_LIMIT_POLICY.windowMs).toBe(ASSISTANT_RATE_LIMIT_WINDOW_MS)
+    expect(BOOKING_RATE_LIMIT_POLICY.maxRequests).toBe(ASSISTANT_RATE_LIMIT_MAX_REQUESTS)
+  })
 })
 
 describe('checkRateLimit', () => {

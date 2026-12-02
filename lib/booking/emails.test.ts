@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
 import { interpolate } from '@/lib/text/interpolate'
 import { EMAIL_LINK_COLOR } from '@/lib/email/emailColors'
 import { bookingManage } from '@/locales/fr/bookingManage'
@@ -8,20 +9,22 @@ import {
   confirmationEmailContent,
   cancellationEmailContent,
   invitationDescription,
-  ownerCancellationEmailContent,
-  ownerNewBookingEmailContent,
-  ownerRescheduleEmailContent,
   reminderEmailContent,
   sendBookingCancellationEmail,
   sendBookingConfirmationEmail,
-  sendBookingOwnerCancellationEmail,
-  sendBookingOwnerNewBookingEmail,
-  sendBookingOwnerRescheduleEmail,
   sendBookingReminderEmail,
   sendBookingUpdateEmail,
   updateEmailContent,
   type BookingEmailContent,
 } from './emails'
+import {
+  ownerCancellationEmailContent,
+  ownerNewBookingEmailContent,
+  ownerRescheduleEmailContent,
+  sendBookingOwnerCancellationEmail,
+  sendBookingOwnerNewBookingEmail,
+  sendBookingOwnerRescheduleEmail,
+} from './ownerEmails'
 import { htmlBody } from '@/lib/email/mime'
 
 const gmailMock = vi.hoisted(() => ({ sendGmailMessage: vi.fn() }))
@@ -38,7 +41,7 @@ const calendarMock = vi.hoisted(() => ({
 const interpolateMock = vi.hoisted(() => ({ fail: false }))
 
 vi.mock('@/lib/google/gmail', () => gmailMock)
-vi.mock('@/lib/google/calendar', () => calendarMock)
+vi.mock('@/lib/google/marks', () => calendarMock)
 vi.mock('@/lib/text/interpolate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/text/interpolate')>()
   return {
@@ -1091,5 +1094,86 @@ describe('sendBookingOwnerCancellationEmail', () => {
     const text = sentText()
     expect(text).not.toContain('Motif :')
     expect(text).not.toContain('Fiche Baserow :')
+  })
+})
+
+/*
+ * Byte-for-byte output of the four guest senders.
+ *
+ * Each hash is the raw MIME message the sender handed to Gmail — headers, both bodies and the
+ * calendar file — for the fixed event, slot, links and clock below. The four were recorded from the
+ * implementation that preceded the guard-chain and invitation-block extraction, so they are the
+ * before/after proof of that refactor: any change to a wording, a header, a calendar file or a
+ * sequence moves one of them.
+ */
+describe('guest email bytes', () => {
+  /**
+   * sha256 of the raw MIME message of the only send the test made.
+   *
+   * The two boundaries carry a fresh uuid per message, so they are pinned before hashing: the digest
+   * then covers everything the sender really decides — headers, subject, both bodies, the calendar
+   * file and the sequence.
+   */
+  const sentBytes = (): string =>
+    createHash('sha256')
+      .update(sentMessage().replace(/softn-(alternative|mixed)-[0-9a-f-]{36}/g, 'softn-$1-boundary'))
+      .digest('hex')
+
+  it('sends the confirmation the same bytes as before the extraction', async () => {
+    await sendBookingConfirmationEmail({
+      event,
+      slot: SLOT,
+      meetLink: MEET_LINK,
+      manageLink: MANAGE_LINK,
+      rules: BOOKING_RULES,
+      subjectToken: SUBJECT_TOKEN,
+      sentAt: SENT_AT,
+    })
+
+    expect(sentBytes()).toBe('ebaf6cc6b80ae88baa5e43472c719a492299a72a4f6ad570387cde14908738f7')
+  })
+
+  it('sends the update the same bytes as before the extraction', async () => {
+    await sendBookingUpdateEmail({
+      event,
+      slot: SLOT,
+      previousStart: '2026-11-10T09:00:00.000Z',
+      meetLink: MEET_LINK,
+      manageLink: MANAGE_LINK,
+      emailCounter: '1',
+      googleSequence: 2,
+      rules: BOOKING_RULES,
+      subjectToken: SUBJECT_TOKEN,
+      sentAt: SENT_AT,
+    })
+
+    expect(sentBytes()).toBe('7ca79d835808792130816ae350310afb3dc59d960e6a89f32eabd352efe736f9')
+  })
+
+  it('sends the cancellation the same bytes as before the extraction', async () => {
+    await sendBookingCancellationEmail({
+      event,
+      slot: SLOT,
+      emailCounter: '2',
+      rules: BOOKING_RULES,
+      subjectToken: SUBJECT_TOKEN,
+      sentAt: SENT_AT,
+    })
+
+    expect(sentBytes()).toBe('665eeb9d7ac7c7920c292c7b87cf9465051fd3f11fcadbbb4449a1554fde3509')
+  })
+
+  it('sends the reminder the same bytes as before the extraction', async () => {
+    await sendBookingReminderEmail({
+      event,
+      slot: SLOT,
+      meetLink: MEET_LINK,
+      manageLink: MANAGE_LINK,
+      rules: BOOKING_RULES,
+      subjectToken: SUBJECT_TOKEN,
+      sentAt: SENT_AT,
+    })
+
+    expect(sentBytes()).toBe('da14484bfc381abb8d5be69b1525ae31a6ffebcc64ac56875395bc568377f1b1')
   })
 })

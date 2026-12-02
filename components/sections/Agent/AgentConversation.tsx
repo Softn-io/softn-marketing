@@ -3,14 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { BOOKING_OPEN_QUERY_KEY } from '@/lib/navigation/anchors'
-import { ASSISTANT_INTENT_EVENT, ASSISTANT_INTENTS, type AssistantIntentDetail } from '@/lib/assistant/intent'
+import {
+  ASSISTANT_INTENT_EVENT,
+  ASSISTANT_INTENTS,
+  takePendingAssistantIntent,
+  type AssistantIntentDetail,
+} from '@/lib/assistant/intent'
 import { prefersReducedMotion } from '@/lib/browser/motion'
 import { chatbot } from '@/locales/fr/chatbot'
 import { AGENT_QUESTION_INPUT_ID, AgentComposer } from './AgentComposer'
-import { AgentMessages } from './AgentMessages'
 import { AgentMessageText } from './AgentMessageText'
 import { AgentSuggestions } from './AgentSuggestions'
 import { AgentTypingIndicator } from './AgentTypingIndicator'
+import { AgentMessageList } from './AgentMessageList'
 import { boxOf, revealBox, withFootGap } from './data/revealInViewport'
 import {
   ASSISTANT_CONVERSATION_STATUS,
@@ -88,10 +93,19 @@ export const AgentConversation = () => {
 
   useEffect(() => {
     const handleIntent = (event: CustomEvent<AssistantIntentDetail>): void => {
+      // The event already carried the intent: the buffer must not replay it on a later mount.
+      takePendingAssistantIntent()
       if (event.detail.intent === ASSISTANT_INTENTS.booking) openBooking()
     }
 
     window.addEventListener(ASSISTANT_INTENT_EVENT, handleIntent)
+
+    // The island is lazy-loaded, so a call to action can fire before this listener exists: the
+    // buffered intent runs on mount, and the buffer is cleared by the read either way. Opening is
+    // deferred to a microtask for the same reason as the query key below: the effect itself must not
+    // update state.
+    if (takePendingAssistantIntent() === ASSISTANT_INTENTS.booking) queueMicrotask(openBooking)
+
     return () => window.removeEventListener(ASSISTANT_INTENT_EVENT, handleIntent)
   }, [openBooking])
 
@@ -124,8 +138,7 @@ export const AgentConversation = () => {
 
   return (
     <>
-      <div className={styles.conversation}>
-        <AgentMessages messages={conversation.messages} />
+      <AgentMessageList messages={conversation.messages}>
         {sending ? <AgentTypingIndicator /> : null}
         {conversation.error !== null ? (
           <div className={styles.error} role="alert">
@@ -148,7 +161,7 @@ export const AgentConversation = () => {
             />
           </p>
         )}
-      </div>
+      </AgentMessageList>
       {bookingOpen ? (
         <BookingFlow
           onCancel={() => closeBooking('cancelled')}

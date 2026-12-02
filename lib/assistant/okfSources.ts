@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { parseMarkdownDocument, type Frontmatter, type YamlMap, type YamlValue } from './frontmatter'
 import { loadOkfBundle, OKF_BUNDLE_DIRECTORY } from './okf'
-import type { Result } from './result'
+import type { Result } from '@/types/result'
 
 /** Committed manifest that pins the reviewed sha256 of every `locales/fr/*.ts` file the bundle cites. */
 export const OKF_SOURCE_MANIFEST_PATH = join(process.cwd(), 'locales', 'fr', 'okf-sources.json')

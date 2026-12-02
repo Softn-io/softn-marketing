@@ -10,6 +10,8 @@
 
 import type { BookingSlot } from '@/lib/booking/availability'
 
+import { isRecord } from '@/lib/text/values'
+
 /** Bound on a manage token before it is decoded: well above the longest token the server builds. */
 export const BOOKING_MANAGE_TOKEN_MAX_LENGTH = 200
 
@@ -67,9 +69,6 @@ export type BookingManageErrorResponse = {
   /** Error code, mapped to locale copy. */
   error: BookingManageErrorCode
 }
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
  * Checks that a parsed JSON body is the `{ rescheduled: true }` success answer.

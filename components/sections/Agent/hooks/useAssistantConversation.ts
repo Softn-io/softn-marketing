@@ -7,7 +7,7 @@ import {
   isAssistantSuccessResponse,
   type AssistantHistoryMessage,
 } from '@/schemas/assistantLimits'
-import { AGENT_SPEAKERS, AGENT_WELCOME_MESSAGES, type AgentMessage } from '../data/agentMessages'
+import { AGENT_SPEAKERS, type AgentMessage } from '../data/agentMessages'
 
 /** Conversation state of the assistant: waiting, a request in flight, or a recoverable failure. */
 export const ASSISTANT_CONVERSATION_STATUS = {
@@ -31,7 +31,7 @@ type PendingRequest = {
 
 /** Values and actions the agent conversation UI needs. */
 export type AssistantConversation = {
-  /** Rendered messages, welcome messages first. */
+  /** Conversation turns so far, in render order: the welcome exchange is site copy, not a turn. */
   messages: readonly AgentMessage[]
   /** Current conversation state. */
   status: AssistantConversationStatus
@@ -56,13 +56,14 @@ const EMPTY_QUESTION = ''
  *
  * The hook never throws and never logs. A failed request keeps the visitor's question in the
  * conversation and exposes an error code, so the UI can show locale copy and offer a retry. The
- * history sent to the server is the last {@link ASSISTANT_HISTORY_MAX_MESSAGES} turns, with the
- * welcome messages excluded: they are site copy, not conversation turns.
+ * state holds conversation turns only — the welcome exchange is site copy, rendered by
+ * `AgentMessageList` — and the history sent to the server is the last
+ * {@link ASSISTANT_HISTORY_MAX_MESSAGES} of them.
  *
  * @returns The conversation state and its actions.
  */
 export const useAssistantConversation = (): AssistantConversation => {
-  const [messages, setMessages] = useState<readonly AgentMessage[]>(AGENT_WELCOME_MESSAGES)
+  const [messages, setMessages] = useState<readonly AgentMessage[]>([])
   const [status, setStatus] = useState<AssistantConversationStatus>(ASSISTANT_CONVERSATION_STATUS.idle)
   const [error, setError] = useState<AssistantConversationError>(null)
   const [question, setQuestion] = useState(EMPTY_QUESTION)
@@ -125,7 +126,6 @@ export const useAssistantConversation = (): AssistantConversation => {
       if (trimmed === '' || trimmed.length > ASSISTANT_QUESTION_MAX_LENGTH || sendingRef.current) return
 
       const history = messages
-        .slice(AGENT_WELCOME_MESSAGES.length)
         .map<AssistantHistoryMessage>((message) => ({
           role: message.speaker === AGENT_SPEAKERS.visitor ? 'user' : 'assistant',
           content: message.template,

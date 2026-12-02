@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BOOKING_OPEN_QUERY_KEY, SECTION_IDS } from '@/lib/navigation/anchors'
-import { ASSISTANT_INTENT_EVENT, ASSISTANT_INTENTS } from '@/lib/assistant/intent'
+import { ASSISTANT_INTENT_EVENT, ASSISTANT_INTENTS, dispatchAssistantIntent } from '@/lib/assistant/intent'
 import { interpolate } from '@/lib/text/interpolate'
 import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { ASSISTANT_QUESTION_MAX_LENGTH } from '@/schemas/assistantLimits'
@@ -20,6 +20,18 @@ import {
 } from './bookingTestUtils'
 
 const filled = (template: string): string => template.replaceAll('{assistantName}', ASSISTANT_NAME)
+
+/**
+ * Renders the section and waits for the lazy conversation island.
+ *
+ * The island arrives through `next/dynamic`, so it mounts one import later than the section itself;
+ * waiting on its composer keeps every query below reading the mounted conversation.
+ */
+const renderSection = async (): Promise<ReturnType<typeof render>> => {
+  const view = render(<Agent />)
+  await screen.findByLabelText(agent.inputLabel)
+  return view
+}
 
 const answerResponse = (answer: string): Response =>
   new Response(JSON.stringify({ answer }), {
@@ -61,7 +73,7 @@ describe('Agent conversation', () => {
   it('asks the chip question, shows the waiting state and renders the answer', async () => {
     const waiting = deferredResponse()
     fetchMock.mockReturnValue(waiting.promise)
-    render(<Agent />)
+    await renderSection()
 
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.process }))
 
@@ -91,7 +103,7 @@ describe('Agent conversation', () => {
 
   it('submits the composer value trimmed and keeps it as the visitor message', async () => {
     fetchMock.mockResolvedValue(answerResponse('Réponse.'))
-    render(<Agent />)
+    await renderSection()
 
     const input = screen.getByLabelText(agent.inputLabel)
     fireEvent.change(input, { target: { value: '  Comment se passe un projet ?  ' } })
@@ -109,7 +121,7 @@ describe('Agent conversation', () => {
     fetchMock
       .mockResolvedValueOnce(answerResponse('Première réponse.'))
       .mockResolvedValueOnce(answerResponse('Seconde réponse.'))
-    render(<Agent />)
+    await renderSection()
 
     const input = screen.getByLabelText(agent.inputLabel)
     fireEvent.change(input, { target: { value: 'Première question' } })
@@ -134,7 +146,7 @@ describe('Agent conversation', () => {
     fetchMock
       .mockResolvedValueOnce(errorResponse('unavailable', 503))
       .mockResolvedValueOnce(answerResponse('Réponse après reprise.'))
-    render(<Agent />)
+    await renderSection()
 
     const input = screen.getByLabelText(agent.inputLabel)
     fireEvent.change(input, { target: { value: 'Une question' } })
@@ -160,7 +172,7 @@ describe('Agent conversation', () => {
 
   it('maps our rate limit to its own copy', async () => {
     fetchMock.mockResolvedValue(errorResponse('rate-limited', 429))
-    render(<Agent />)
+    await renderSection()
 
     const input = screen.getByLabelText(agent.inputLabel)
     fireEvent.change(input, { target: { value: 'Une question' } })
@@ -172,7 +184,7 @@ describe('Agent conversation', () => {
 
   it('maps a network failure to the connection copy', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
-    render(<Agent />)
+    await renderSection()
 
     const input = screen.getByLabelText(agent.inputLabel)
     fireEvent.change(input, { target: { value: 'Une question' } })
@@ -188,7 +200,7 @@ describe('Agent conversation', () => {
     fetchMock.mockResolvedValue(
       new Response('{"answer":', { status: 200, headers: { 'Content-Type': 'application/json' } }),
     )
-    render(<Agent />)
+    await renderSection()
 
     const input = screen.getByLabelText(agent.inputLabel)
     fireEvent.change(input, { target: { value: 'Une question' } })
@@ -201,7 +213,7 @@ describe('Agent conversation', () => {
 
   it('renders the validated fallback with a real contact-page link, never the placeholder', async () => {
     fetchMock.mockResolvedValue(answerResponse(chatbot.fallback))
-    render(<Agent />)
+    await renderSection()
 
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.process }))
     const link = await screen.findByRole('link', { name: chatbot.contactPageLinkLabel })
@@ -213,8 +225,8 @@ describe('Agent conversation', () => {
     expect(screen.queryByText('{contactPageLink}', { exact: false })).toBeNull()
   })
 
-  it('blocks a too-long question, marks the field invalid and explains why', () => {
-    render(<Agent />)
+  it('blocks a too-long question, marks the field invalid and explains why', async () => {
+    await renderSection()
 
     const input = screen.getByLabelText(agent.inputLabel)
     fireEvent.change(input, { target: { value: 'a'.repeat(ASSISTANT_QUESTION_MAX_LENGTH + 1) } })
@@ -230,11 +242,25 @@ describe('Agent conversation', () => {
   it('opens the reservation flow when the site dispatches the booking intent', async () => {
     stubMotionPreference(true)
     fetchMock.mockResolvedValue(answerResponse('Pour réserver…'))
-    render(<Agent />)
+    await renderSection()
 
     fireEvent(window, new CustomEvent(ASSISTANT_INTENT_EVENT, { detail: { intent: ASSISTANT_INTENTS.booking } }))
 
     // The booking intent opens the reservation flow: the model is never asked a booking question.
+    await screen.findByRole('region', { name: chatbot.suggestions.book })
+    expect(await screen.findByText(chatbot.booking.intro)).toBeTruthy()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('runs the booking intent that arrived before the island was mounted', async () => {
+    stubMotionPreference(true)
+    fetchMock.mockResolvedValue(answerResponse('Pour réserver…'))
+
+    // A call to action fired while the lazy chunk was still loading: no listener was mounted yet.
+    dispatchAssistantIntent(ASSISTANT_INTENTS.booking)
+    render(<Agent />)
+
+    // The island mounts with the flow already open, so the composer never shows.
     await screen.findByRole('region', { name: chatbot.suggestions.book })
     expect(await screen.findByText(chatbot.booking.intro)).toBeTruthy()
     expect(fetchMock).not.toHaveBeenCalled()
@@ -249,7 +275,7 @@ describe('Agent conversation book-again link', () => {
 
   it('opens the reservation flow from the query key, then removes the key and keeps the hash', async () => {
     window.history.replaceState({}, '', `/?${BOOKING_OPEN_QUERY_KEY}=1#${SECTION_IDS.agent}`)
-    render(<Agent />)
+    await renderSection()
 
     await screen.findByRole('region', { name: chatbot.suggestions.book })
 
@@ -261,7 +287,7 @@ describe('Agent conversation book-again link', () => {
 
   it('does not open the flow when the link only carries the section hash', async () => {
     window.history.replaceState({}, '', `/#${SECTION_IDS.agent}`)
-    render(<Agent />)
+    await renderSection()
 
     // The other calls to action target the same hash and must stay closed.
     expect(screen.queryByRole('region', { name: chatbot.suggestions.book })).toBeNull()
@@ -270,7 +296,7 @@ describe('Agent conversation book-again link', () => {
 
   it('keeps the other query parameters while removing the booking key', async () => {
     window.history.replaceState({}, '', `/?${BOOKING_OPEN_QUERY_KEY}=1&utm_source=email#${SECTION_IDS.agent}`)
-    render(<Agent />)
+    await renderSection()
 
     await screen.findByRole('region', { name: chatbot.suggestions.book })
 
@@ -280,12 +306,12 @@ describe('Agent conversation book-again link', () => {
 
   it('opens the flow once: a reload of the cleaned URL stays closed', async () => {
     window.history.replaceState({}, '', `/?${BOOKING_OPEN_QUERY_KEY}=1#${SECTION_IDS.agent}`)
-    const first = render(<Agent />)
+    const first = await renderSection()
     await screen.findByRole('region', { name: chatbot.suggestions.book })
 
     first.unmount()
     window.history.replaceState({}, '', `/#${SECTION_IDS.agent}`)
-    render(<Agent />)
+    await renderSection()
 
     expect(screen.queryByRole('region', { name: chatbot.suggestions.book })).toBeNull()
   })
@@ -314,7 +340,7 @@ describe('Agent conversation with the booking flow', () => {
   })
 
   it('opens the reservation flow from the booking chip, without asking the model', async () => {
-    render(<Agent />)
+    await renderSection()
 
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.book }))
     await settleFlow()
@@ -326,7 +352,7 @@ describe('Agent conversation with the booking flow', () => {
   })
 
   it('renders the consent privacy link from the route map, never the placeholder', async () => {
-    render(<Agent />)
+    await renderSection()
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.book }))
     await settleFlow()
 
@@ -338,7 +364,7 @@ describe('Agent conversation with the booking flow', () => {
   })
 
   it('returns to the conversation when the consent is refused, with nothing sent', async () => {
-    render(<Agent />)
+    await renderSection()
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.book }))
     await screen.findByRole('region', { name: chatbot.suggestions.book })
 
@@ -351,7 +377,7 @@ describe('Agent conversation with the booking flow', () => {
   })
 
   it('returns to the conversation when the flow is abandoned, with nothing sent', async () => {
-    render(<Agent />)
+    await renderSection()
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.book }))
     await screen.findByRole('region', { name: chatbot.suggestions.book })
 
@@ -363,7 +389,7 @@ describe('Agent conversation with the booking flow', () => {
   })
 
   it('never lets a booking answer reach the model, including after the flow', async () => {
-    render(<Agent />)
+    await renderSection()
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.book }))
     await screen.findByRole('region', { name: chatbot.suggestions.book })
 
@@ -411,7 +437,7 @@ describe('Agent conversation with the booking flow', () => {
   })
 
   it('keeps the booking transcript out of the assistant messages', async () => {
-    render(<Agent />)
+    await renderSection()
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.book }))
     await screen.findByRole('region', { name: chatbot.suggestions.book })
     fireEvent.click(await screen.findByRole('button', { name: chatbot.consent.accept }))
@@ -449,7 +475,7 @@ describe('Agent conversation with the booking flow', () => {
           fontSize: '16px',
         }) as CSSStyleDeclaration,
     )
-    render(<Agent />)
+    await renderSection()
 
     fireEvent.click(screen.getByRole('button', { name: chatbot.suggestions.book }))
     await screen.findByRole('region', { name: chatbot.suggestions.book })

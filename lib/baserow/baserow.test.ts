@@ -221,9 +221,11 @@ describe('updateBaserowRow', () => {
       ok: false,
       error: 'not-configured',
     })
+    // A row id this application cannot have written is a missing row, not a missing configuration:
+    // the caller has to be able to tell the two apart in the log.
     expect(await updateBaserowRow({ tableId: '1', rowId: 0, fields: {} })).toEqual({
       ok: false,
-      error: 'not-configured',
+      error: 'missing-row',
     })
     expect(fetchMock).not.toHaveBeenCalled()
   })

@@ -20,7 +20,7 @@
 
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2'
 import { create, deriveHmacKeySecret } from 'altcha-lib/frameworks/nextjs'
-import { readEnv } from '@/lib/env/env'
+import { readEnvValue } from '@/lib/env/env'
 import { CONTACT_ALTCHA_TTL_SECONDS, CONTACT_FIELDS } from '@/schemas/contactLimits'
 import { contactReplayStore } from './replayStore'
 
@@ -61,13 +61,7 @@ let instance: ContactAltcha | null = null
  * Read at call time rather than at import time, so a deployment without the variable answers its
  * generic error instead of failing at build.
  */
-const contactAltchaSecret = (): string | undefined => {
-  try {
-    return readEnv().ALTCHA_HMAC_KEY
-  } catch {
-    return undefined
-  }
-}
+const contactAltchaSecret = (): string | undefined => readEnvValue('ALTCHA_HMAC_KEY')
 
 /** What the challenge route hands to `createChallenge`: algorithm, cost, prefix and lifetime. */
 type ContactChallengeParameters = {

@@ -231,6 +231,9 @@ test.describe('assistant section: scroll reveal (issue #157)', () => {
         if (reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.goto('/preview')
         await expect(agentSection(page)).toBeVisible()
+        // The conversation island is loaded on the client, so the composer is the last piece of the
+        // section to appear: the raw style reads below wait for it instead of racing the import.
+        await composer(page).waitFor({ state: 'visible', timeout: 15_000 })
 
         // The visitor sits in the section with the composer just above the bottom edge: the answer
         // pushes the conversation down, exactly the situation #157 bounced the page for.

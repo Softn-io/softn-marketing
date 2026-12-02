@@ -16,7 +16,8 @@
  */
 
 import { z } from 'zod'
-import { readEnv } from '@/lib/env/env'
+import { readEnv, readEnvValue } from '@/lib/env/env'
+import { isTimeoutError } from '@/lib/http/errors'
 import { readGoogleErrorReason } from './errorReason'
 
 /** Security Token Service of Google Cloud, where the subject token is exchanged. */
@@ -127,10 +128,6 @@ const SignedJwtResponseSchema = z.object({
  */
 const accessTokens = new Map<string, { readonly accessToken: string; readonly expiresAtMs: number }>()
 
-/** True when a rejected fetch is a timeout rather than a network or upstream failure. */
-export const isGoogleTimeoutError = (error: unknown): boolean =>
-  error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
-
 /**
  * Reads the subject token from a header store: the deployment's OIDC token.
  *
@@ -148,11 +145,7 @@ export const readSubjectTokenFromHeaderStore = (headerStore: {
   const header = headerStore.get(VERCEL_OIDC_HEADER)?.trim()
   if (header !== undefined && header !== '') return header
 
-  try {
-    return readEnv().VERCEL_OIDC_TOKEN
-  } catch {
-    return undefined
-  }
+  return readEnvValue('VERCEL_OIDC_TOKEN')
 }
 
 /**
@@ -190,16 +183,12 @@ type FederatedConfig = {
  * rather than impersonating whatever calendar id happens to be configured.
  */
 const readFederatedConfig = (): FederatedConfig | null => {
-  let environment: ReturnType<typeof readEnv>
-  try {
-    environment = readEnv()
-  } catch {
-    return null
-  }
+  const environment = readEnv()
+  if (!environment.ok) return null
 
-  const { GCP_PROJECT_NUMBER, GCP_WORKLOAD_IDENTITY_POOL_ID, GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID } = environment
-  const serviceAccountEmail = environment.GOOGLE_SERVICE_ACCOUNT_EMAIL
-  const owner = environment.GOOGLE_CALENDAR_OWNER
+  const { GCP_PROJECT_NUMBER, GCP_WORKLOAD_IDENTITY_POOL_ID, GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID } = environment.data
+  const serviceAccountEmail = environment.data.GOOGLE_SERVICE_ACCOUNT_EMAIL
+  const owner = environment.data.GOOGLE_CALENDAR_OWNER
   if (
     GCP_PROJECT_NUMBER === undefined ||
     GCP_WORKLOAD_IDENTITY_POOL_ID === undefined ||
@@ -228,8 +217,13 @@ const readJsonBody = async (response: Response): Promise<unknown> => {
   }
 }
 
-/** Turns a failed status into its non-personal code; the body is read for its reason alone. */
-const failureForStatus = (status: number): GoogleFailureCode =>
+/**
+ * Turns a failed status into its non-personal code; the body is read for its reason alone.
+ *
+ * Exported for the Gmail and Calendar modules: a refused credential is the same thing everywhere,
+ * and one mapping keeps the code identical across the Google calls.
+ */
+export const failureForStatus = (status: number): GoogleFailureCode =>
   status === 401 || status === 403 ? 'unauthorized' : 'request-failed'
 
 /** One Google call: where, what, and the schema its answer must match. */
@@ -257,7 +251,7 @@ const callGoogle = async <T>({ url, body, headers, schema }: GoogleCallInput<T>)
       signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
-    return { ok: false, error: isGoogleTimeoutError(error) ? 'timeout' : 'request-failed' }
+    return { ok: false, error: isTimeoutError(error) ? 'timeout' : 'request-failed' }
   }
 
   if (!response.ok) {
@@ -384,7 +378,7 @@ const requestCalendarToken = async (
   } catch (error) {
     return {
       ok: false,
-      error: isGoogleTimeoutError(error) ? 'timeout' : 'request-failed',
+      error: isTimeoutError(error) ? 'timeout' : 'request-failed',
       step: 'delegation-token',
     }
   }

@@ -17,55 +17,16 @@ import { AgentMessageText } from './AgentMessageText'
 import { AgentTypingIndicator } from './AgentTypingIndicator'
 import { BookingRecap } from './BookingRecap'
 import { agentSpeakerLabel } from './data/agentMessages'
+import { BOOKING_QUESTION_STEPS, BOOKING_STEPS, bookingQuestionOf } from './data/bookingQuestions'
 import { boxOf, fitsInRoom, revealBox, type ViewportBox } from './data/revealInViewport'
-import { BOOKING_QUESTION_STEPS, BOOKING_STEPS, useBookingFlow, type BookingStep } from './hooks/useBookingFlow'
+import { useBookingFlow } from './hooks/useBookingFlow'
 import styles from './styles/Booking.module.css'
-
-/** Text field of a step: its visible label, its example and the error of its format. */
-type BookingTextField = {
-  readonly label: string
-  readonly placeholder?: string
-  readonly error?: string
-}
 
 /** Day the visitor picked in the slot chooser, with the availability it was picked against. */
 type SlotDayPick = {
   readonly dayKey: string
   readonly slots: readonly BookingSlot[]
 }
-
-/** Text steps of the flow, with the wording the field renders. */
-const TEXT_FIELDS: Partial<Record<BookingStep, BookingTextField>> = {
-  [BOOKING_STEPS.need]: {
-    label: chatbot.booking.steps.need.field,
-    placeholder: chatbot.booking.steps.need.example,
-  },
-  [BOOKING_STEPS.firstName]: { label: chatbot.booking.steps.firstName.field },
-  [BOOKING_STEPS.lastName]: { label: chatbot.booking.steps.lastName.field },
-  [BOOKING_STEPS.email]: {
-    label: chatbot.booking.steps.email.field,
-    error: chatbot.booking.steps.email.error,
-  },
-  [BOOKING_STEPS.phone]: {
-    label: chatbot.booking.steps.phone.field,
-    error: chatbot.booking.steps.phone.error,
-  },
-}
-
-/** Chip steps of the flow: options the visitor picks from, and a way past the question. */
-const CHIP_FIELDS: Partial<Record<BookingStep, { readonly label: string; readonly options: readonly string[] }>> = {
-  [BOOKING_STEPS.structure]: {
-    label: chatbot.booking.steps.structure.field,
-    options: chatbot.booking.steps.structure.options,
-  },
-  [BOOKING_STEPS.role]: {
-    label: chatbot.booking.steps.role.field,
-    options: chatbot.booking.steps.role.options,
-  },
-}
-
-/** Text steps a visitor may leave unanswered, with the way past them. */
-const OPTIONAL_TEXT_STEPS: readonly BookingStep[] = [BOOKING_STEPS.phone]
 
 /** Props of {@link BookingFlow}. */
 export type BookingFlowProps = {
@@ -151,15 +112,12 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
     revealInView(container, prefersReducedMotion())
   }, [flow.entries.length, flow.slots, flow.step, flow.stepReady])
 
-  const textField = TEXT_FIELDS[flow.step]
-  const chipField = CHIP_FIELDS[flow.step]
+  const question = bookingQuestionOf(flow.step)
+  const textField = question !== null && question.kind === 'text' ? question : null
+  const chipField = question !== null && question.kind === 'chip' ? question : null
   const confirming = flow.status === 'confirming'
   const showCounter = flow.stepReady && flow.questionNumber > 0 && flow.step !== BOOKING_STEPS.recap
-  const fieldErrorText =
-    flow.fieldError === null
-      ? null
-      : (textField?.error ??
-        (flow.step === BOOKING_STEPS.email ? chatbot.booking.steps.email.error : chatbot.booking.steps.phone.error))
+  const fieldErrorText = flow.fieldError === null || textField === null ? null : textField.errorCopy
 
   const slotDays = useMemo(() => groupSlotsByDay(flow.slots, BOOKING_RULES), [flow.slots])
   const [dayPick, setDayPick] = useState<SlotDayPick | null>(null)
@@ -229,7 +187,7 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
               </div>
             ) : null}
 
-            {textField !== undefined ? (
+            {textField !== null ? (
               <form
                 className={styles.field}
                 noValidate
@@ -239,25 +197,23 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                 }}
               >
                 <label className={`${styles.label} text-body-sm`} htmlFor={`booking-${flow.step}`}>
-                  {textField.label}
+                  {textField.field}
                 </label>
                 <div className={`${styles.inputRow} ${fieldErrorText === null ? '' : styles['inputRow-invalid']}`}>
                   <input
                     id={`booking-${flow.step}`}
                     className={styles.input}
-                    type={
-                      flow.step === BOOKING_STEPS.email ? 'email' : flow.step === BOOKING_STEPS.phone ? 'tel' : 'text'
-                    }
+                    type={textField.inputType}
                     value={flow.fieldValue}
-                    placeholder={textField.placeholder}
-                    autoComplete={flow.step === BOOKING_STEPS.email ? 'email' : 'off'}
+                    placeholder={textField.example ?? undefined}
+                    autoComplete={textField.autoComplete}
                     data-booking-focus
                     aria-invalid={fieldErrorText === null ? undefined : true}
                     aria-describedby={fieldErrorText === null ? undefined : `booking-${flow.step}-error`}
                     onChange={(event) => flow.setFieldValue(event.target.value)}
                     onBlur={flow.blurStep}
                   />
-                  {OPTIONAL_TEXT_STEPS.includes(flow.step) ? (
+                  {textField.optional ? (
                     <button type="button" className={styles['skip-inline']} onClick={flow.skipStep}>
                       {chatbot.booking.steps.skip}
                     </button>
@@ -336,8 +292,8 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
               )
             ) : null}
 
-            {chipField !== undefined ? (
-              <ul className={styles.chips} aria-label={chipField.label}>
+            {chipField !== null ? (
+              <ul className={styles.chips} aria-label={chipField.field}>
                 {chipField.options.map((option) => (
                   <li key={option}>
                     <button

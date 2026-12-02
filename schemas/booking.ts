@@ -14,32 +14,9 @@ import {
   getBookingEmailError,
   getBookingPhoneError,
 } from './bookingLimits'
+import { printableText } from './text'
 
 export * from './bookingLimits'
-
-/** Room kept for the characters that may be stripped before the final bound is applied. */
-const CONTROL_CHARACTER_COUNT_MARGIN = 64
-
-/** Control characters a single-line field never needs, DEL included. */
-const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/g
-
-/** Returns the text without its control characters. */
-const stripControlCharacters = (value: string): string => value.replace(CONTROL_CHARACTERS, '')
-
-/**
- * Text a visitor types in a single-line field, with control characters removed.
- *
- * A newline or a tab inside a name or a need would otherwise let a visitor forge extra labelled lines
- * in the calendar event description Mel reads. The characters are dropped first, then the value is
- * trimmed and bounded, so the shape of the event stays the one the code builds. The raw length is
- * capped one step earlier, so a hostile payload cannot make the server clean megabytes of text.
- */
-const printableText = (maxLength: number) =>
-  z
-    .string()
-    .max(maxLength + CONTROL_CHARACTER_COUNT_MARGIN)
-    .transform(stripControlCharacters)
-    .pipe(z.string().trim().min(1).max(maxLength))
 
 /**
  * Body of a `POST /api/booking` request.
@@ -48,16 +25,17 @@ const printableText = (maxLength: number) =>
  * a booking without recorded consent is rejected before anything is read from the body. The need, the
  * slot and the identity are all bounded here, so nothing unbounded reaches the calendar or Baserow.
  * The e-mail is trimmed and lowercased so `  Mel@Example.FR ` and `mel@example.fr` are the same
- * address. The phone number, structure and role are optional, and the structure and role are
- * restricted to the options the flow offers.
+ * address, bounded, checked as an address, then checked against the rule the forms share — so the
+ * booking never disagrees with the contact form. The phone number, structure and role are optional,
+ * and the structure and role are restricted to the options the flow offers.
  */
 export const BookingRequestSchema = z.object({
   consent: z.literal(true),
   [BOOKING_HONEYPOT_FIELD]: z.string().max(200).default(''),
-  need: printableText(BOOKING_NEED_MAX_LENGTH).pipe(z.string().trim().min(1)),
+  need: printableText(BOOKING_NEED_MAX_LENGTH),
   slot: z.iso.datetime(),
-  firstName: printableText(BOOKING_NAME_MAX_LENGTH).pipe(z.string().trim().min(1)),
-  lastName: printableText(BOOKING_NAME_MAX_LENGTH).pipe(z.string().trim().min(1)),
+  firstName: printableText(BOOKING_NAME_MAX_LENGTH),
+  lastName: printableText(BOOKING_NAME_MAX_LENGTH),
   email: z
     .string()
     .trim()

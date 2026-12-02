@@ -1,4 +1,4 @@
-import type { Result } from './result'
+import type { Result } from '@/types/result'
 
 /** A frontmatter value: a scalar, an ordered list, or a mapping. Scalars stay strings. */
 export type YamlValue = string | readonly YamlValue[] | YamlMap

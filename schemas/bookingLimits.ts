@@ -9,6 +9,8 @@
  */
 
 import type { BookingSlot } from '@/lib/booking/availability'
+import { getEmailProblem } from '@/lib/text/email'
+import { isRecord } from '@/lib/text/values'
 
 /** Longest need text the booking accepts, in characters. */
 export const BOOKING_NEED_MAX_LENGTH = 500
@@ -30,6 +32,18 @@ export const BOOKING_HONEYPOT_FIELD = 'reference'
 
 /** Most slots one slots answer carries, so a visitor browses a page of the horizon, not all of it. */
 export const BOOKING_SLOTS_MAX = 60
+
+/**
+ * Window of the booking rate limit, in milliseconds.
+ *
+ * The booking surfaces — the availability read, the booking itself and the management actions —
+ * share this one window and its own counter namespace, so a visitor who chats with the assistant
+ * first spends two separate budgets instead of one.
+ */
+export const BOOKING_RATE_LIMIT_WINDOW_MS = 60_000
+
+/** Requests accepted per client and per window on the booking surfaces. */
+export const BOOKING_RATE_LIMIT_MAX_REQUESTS = 10
 
 /** Error codes of the booking Route Handlers, mapped to locale copy by the UI. */
 export const BOOKING_ERROR_CODES = ['invalid', 'rate-limited', 'unavailable', 'slot-taken'] as const
@@ -57,9 +71,6 @@ export type BookingErrorResponse = {
 
 /** Problem the flow can report on one field, mapped to locale copy by the UI. */
 export type BookingFieldError = 'empty' | 'invalid'
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isInstant = (value: unknown): value is string =>
   typeof value === 'string' && value !== '' && Number.isFinite(Date.parse(value))
@@ -97,15 +108,6 @@ export const isBookingSuccessResponse = (value: unknown): value is BookingSucces
 export const isBookingErrorResponse = (value: unknown): value is BookingErrorResponse =>
   isRecord(value) && typeof value.error === 'string' && (BOOKING_ERROR_CODES as readonly string[]).includes(value.error)
 
-/**
- * Catches the typos worth reporting before a round trip; the server schema stays authoritative.
- *
- * The label after the final dot holds at least two characters, and no dot, space or `@`: `a@b.c` and
- * `a@b.fr.x` are the typos this catches, while `a@b.co.uk` passes. Every part is a plain character
- * class, so no input makes it backtrack, and the length is capped before it runs.
- */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/
-
 /** Phone shape accepted before a round trip: an optional `+`, then digits and separators only. */
 const PHONE_PATTERN = /^\+?[\d\s().-]+$/
 
@@ -128,17 +130,15 @@ const isRepeatedDigit = (digits: string): boolean => /^(\d)\1*$/.test(digits)
  * Checks the e-mail field before submitting, without Zod: the client bundle must not load it.
  *
  * Mirrors the server schema's first two failure modes only; the server re-validates everything it
- * stores. Surrounding whitespace is ignored, as the server trims before validating.
+ * stores. Surrounding whitespace is ignored, as the server trims before validating. The rule itself
+ * is the shared one (`lib/text/email.ts`), so the booking form and the contact form never disagree
+ * about an address.
  *
  * @param value Raw field value.
  * @returns `empty` for a blank value, `invalid` for a malformed address, `null` when accepted.
  */
-export const getBookingEmailError = (value: string): BookingFieldError | null => {
-  const trimmed = value.trim()
-  if (trimmed === '') return 'empty'
-  if (trimmed.length > BOOKING_EMAIL_MAX_LENGTH || !EMAIL_PATTERN.test(trimmed)) return 'invalid'
-  return null
-}
+export const getBookingEmailError = (value: string): BookingFieldError | null =>
+  getEmailProblem(value, BOOKING_EMAIL_MAX_LENGTH)
 
 /**
  * Checks the phone field before submitting, without Zod.

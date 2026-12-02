@@ -355,6 +355,26 @@ export const isSlotBookable = (input: FindFreeSlotsInput, slot: BookingSlot): bo
   findFreeSlots(input).some((free) => free.start === slot.start)
 
 /**
+ * The slot that starts at one instant, with the length the rules give a call.
+ *
+ * The instant is normalised to the ISO form the calendar and the leads row already carry, so a
+ * client that sent another offset names the same moment everywhere.
+ *
+ * @param start Start of the slot, as the instant the client confirmed.
+ * @param rules Rules holding the call length.
+ * @returns The slot, or `null` when the instant cannot be read.
+ */
+export const slotStartingAt = (start: string, rules: BookingRules): BookingSlot | null => {
+  const startMs = instantOfIso(start)
+  if (startMs === null) return null
+
+  return {
+    start: new Date(startMs).toISOString(),
+    end: new Date(startMs + rules.slotMinutes * MILLISECONDS_PER_MINUTE).toISOString(),
+  }
+}
+
+/**
  * Calendar day key of one instant, in the rules' time zone.
  *
  * The Google client groups the calls it counts by this key, so the daily maximum is applied to the

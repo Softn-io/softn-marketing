@@ -16,9 +16,10 @@
  * fresh one, and the reminder of a later send recomputes the same URL from the same id and start.
  */
 
-import { interpolate } from '@/lib/text/interpolate'
-import { readEnv } from '@/lib/env/env'
+import { readEnvValue } from '@/lib/env/env'
 import { SITE_URL } from '@/lib/site/site'
+import { escapeHtml } from '@/lib/text/values'
+import { interpolate } from '@/lib/text/interpolate'
 import { bookingManage } from '@/locales/fr/bookingManage'
 import { chatbot } from '@/locales/fr/chatbot'
 import { BOOKING_MANAGE_PATH, bookingManageToken, bookingManageUrl, readBookingLinkSecret } from './manageToken'
@@ -53,29 +54,6 @@ export type BookingEventDescriptionInput = {
    */
   manageUrl?: string
 }
-
-/** Escapes of the five characters HTML reads, applied to every value the description carries. */
-const HTML_ESCAPES: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-}
-
-/**
- * Escapes one value for a description the calendar reads as HTML.
- *
- * The manage link makes the whole description HTML, so an answer is text and nothing else: without
- * this, a visitor typing `<script>` writes markup into the invitation and into Mel's calendar, and
- * a typed address becomes a link. Escaping the five characters HTML reads leaves accents, spaces
- * and newlines alone.
- *
- * @param value Value as it was typed, or as the locale holds it.
- * @returns The same text, inert inside HTML.
- */
-const escapeHtml = (value: string): string =>
-  value.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character] ?? character)
 
 /** One labelled line of the description, or nothing when an optional answer was left out. */
 const answerLine = (label: string, value: string | undefined): readonly string[] =>
@@ -286,12 +264,7 @@ export const bookingEventDescriptionWithFreshLink = ({
  * @returns The origin, without trailing slash.
  */
 export const bookingManageLinkOrigin = (request: Request): string => {
-  let vercelEnv: string | undefined
-  try {
-    vercelEnv = readEnv().VERCEL_ENV
-  } catch {
-    vercelEnv = undefined
-  }
+  const vercelEnv = readEnvValue('VERCEL_ENV')
 
   return vercelEnv === 'production' ? SITE_URL : new URL(request.url).origin
 }

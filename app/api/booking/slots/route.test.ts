@@ -12,10 +12,11 @@ const calendarMock = vi.hoisted(() => ({
 const rateLimitMock = vi.hoisted(() => ({
   checkRateLimit: vi.fn(),
   trustedClientIp: vi.fn(),
+  BOOKING_RATE_LIMIT_POLICY: { keyPrefix: 'booking:rl:', windowMs: 60_000, maxRequests: 10 },
   ASSISTANT_RATE_LIMIT_POLICY: { keyPrefix: 'assistant:rl:', windowMs: 60_000, maxRequests: 10 },
 }))
 
-vi.mock('@/lib/google/calendar', () => calendarMock)
+vi.mock('@/lib/google/busy', () => calendarMock)
 vi.mock('@/lib/security/rateLimit', () => rateLimitMock)
 
 let errorSpy: MockInstance
@@ -126,6 +127,12 @@ describe('GET /api/booking/slots', () => {
     expect(response.status).toBe(429)
     expect(await response.json()).toEqual({ error: 'rate-limited' })
     expect(calendarMock.queryBusyIntervals).not.toHaveBeenCalled()
+  })
+
+  it('counts the request in the booking bucket, never in the assistant one', async () => {
+    await GET(request())
+
+    expect(rateLimitMock.checkRateLimit).toHaveBeenCalledWith('test-client', rateLimitMock.BOOKING_RATE_LIMIT_POLICY)
   })
 
   it('fails closed when the calendar cannot be read', async () => {

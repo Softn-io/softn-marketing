@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { BookingRequestSchema } from './booking'
+import { getBookingEmailError } from './bookingLimits'
 import { ContactRequestSchema } from './contact'
+import { getContactEmailError } from './contactLimits'
 
 const validRequest = {
   firstName: 'Camille',
@@ -11,6 +14,17 @@ const validRequest = {
   reference: '',
   renderedAt: '1',
   altcha: 'payload',
+}
+
+/** Smallest valid booking body, for the cross-form comparison. */
+const bookingRequest = {
+  consent: true,
+  reference: '',
+  need: 'Automatiser mes devis',
+  slot: '2026-11-12T13:30:00.000Z',
+  firstName: 'Camille',
+  lastName: 'Durand',
+  email: 'camille@example.fr',
 }
 
 describe('ContactRequestSchema', () => {
@@ -65,5 +79,26 @@ describe('ContactRequestSchema', () => {
     if (!parsed.success) return
     expect(parsed.data.reference).toBe('')
     expect(parsed.data.renderedAt).toBe('')
+  })
+
+  it('judges an address exactly like the booking form does', () => {
+    // The two forms share one rule (`lib/text/email.ts`): the same address is never accepted by one
+    // and refused by the other, on the client check as well as through the server schema.
+    const accepted = ['a@b.fr', 'a@b.co.uk', 'prenom.nom+tag@sous.domaine.io']
+    const refused = ['a@b.c', 'a@b.', 'a@b', 'a@.fr', 'a b@c.fr', 'a@b.c d', 'a@b.fr.x', 'a@b.c.d']
+
+    for (const value of accepted) {
+      expect(getContactEmailError(value), value).toBeNull()
+      expect(getBookingEmailError(value), value).toBeNull()
+      expect(ContactRequestSchema.safeParse({ ...validRequest, email: value }).success, value).toBe(true)
+      expect(BookingRequestSchema.safeParse({ ...bookingRequest, email: value }).success, value).toBe(true)
+    }
+
+    for (const value of refused) {
+      expect(getContactEmailError(value), value).toBe('invalid')
+      expect(getBookingEmailError(value), value).toBe('invalid')
+      expect(ContactRequestSchema.safeParse({ ...validRequest, email: value }).success, value).toBe(false)
+      expect(BookingRequestSchema.safeParse({ ...bookingRequest, email: value }).success, value).toBe(false)
+    }
   })
 })

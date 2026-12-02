@@ -8,6 +8,9 @@
  * constants so both sides share one source of truth.
  */
 
+import { getEmailProblem } from '@/lib/text/email'
+import { isRecord } from '@/lib/text/values'
+
 /** Form field names of the contact form, shared by the client island and the Route Handler. */
 export const CONTACT_FIELDS = {
   firstName: 'firstName',
@@ -101,9 +104,6 @@ export type ContactErrorResponse = {
 /** Problem the form can report on one field, mapped to locale copy by the client. */
 export type ContactFieldError = 'empty' | 'invalid' | 'tooShort'
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /**
  * Checks that a parsed JSON body is the `{ sent: true }` success answer.
  *
@@ -125,24 +125,17 @@ export const isContactSuccessResponse = (value: unknown): value is ContactSucces
 export const isContactErrorResponse = (value: unknown): value is ContactErrorResponse =>
   isRecord(value) && typeof value.error === 'string' && (CONTACT_ERROR_CODES as readonly string[]).includes(value.error)
 
-/** Catches the typos worth reporting before a round trip; the server schema stays authoritative. */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-
 /**
  * Checks the e-mail field before submitting, without Zod: the client bundle must not load it.
  *
- * Mirrors the server schema's first two failure modes only; the server re-validates everything it
- * stores. Surrounding whitespace is ignored, as the server trims before validating.
+ * The rule is the shared one (`lib/text/email.ts`), so the contact form and the booking form never
+ * disagree about an address; the server re-validates everything it stores.
  *
  * @param value Raw field value.
  * @returns `empty` for a blank value, `invalid` for a malformed address, `null` when accepted.
  */
-export const getContactEmailError = (value: string): ContactFieldError | null => {
-  const trimmed = value.trim()
-  if (trimmed === '') return 'empty'
-  if (trimmed.length > CONTACT_EMAIL_MAX_LENGTH || !EMAIL_PATTERN.test(trimmed)) return 'invalid'
-  return null
-}
+export const getContactEmailError = (value: string): ContactFieldError | null =>
+  getEmailProblem(value, CONTACT_EMAIL_MAX_LENGTH)
 
 /**
  * Checks the message field before submitting, without Zod.

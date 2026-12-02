@@ -11,7 +11,8 @@ const calendarMock = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/google/gmail', () => gmailMock)
-vi.mock('@/lib/google/calendar', () => calendarMock)
+vi.mock('@/lib/google/marks', () => calendarMock)
+vi.mock('@/lib/google/reminders', () => calendarMock)
 
 const EVENT_ID = 'softnabc0123456789abcdefghijkl'
 const SUBJECT_TOKEN = 'subject-token-value'

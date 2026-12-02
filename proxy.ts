@@ -34,8 +34,8 @@ export const proxy = (request: NextRequest): NextResponse => {
   }
 
   const nonce = Buffer.from(randomUUID()).toString('base64')
-  // Read directly rather than through `lib/env/env`, which parses the whole environment eagerly and
-  // would make the proxy fail on an unrelated env error; `next.config.ts` does the same.
+  // `NODE_ENV` is read directly: this platform marker alone decides the policy, and an unrelated
+  // malformed variable must not change it; `next.config.ts` reads it the same way.
   const isDev = process.env.NODE_ENV === 'development'
   const contentSecurityPolicy = buildNonceContentSecurityPolicy({
     nonce,

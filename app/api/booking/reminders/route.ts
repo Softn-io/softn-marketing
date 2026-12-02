@@ -1,10 +1,9 @@
 /*
  * Scheduled reminder route of the booking.
  *
- * The GitHub Actions workflow (`.github/workflows/reminders.yml`, content recorded in
- * `.orchestration/reports/chatbot-dev/files-116.md`) calls this route every half hour, off the
- * hour, with the shared `CRON_SECRET` as a bearer token. The route authenticates, runs one reminder
- * pass over the calls of the next 24 hours and answers non-personal counts only.
+ * The GitHub Actions workflow (`.github/workflows/reminders.yml`) calls this route every half hour,
+ * off the hour, with the shared `CRON_SECRET` as a bearer token. The route authenticates, runs one
+ * reminder pass over the calls of the next 24 hours and answers non-personal counts only.
  *
  * Nothing here is a visitor's request: the same-origin guard of the booking routes does not apply
  * (the caller is a runner, not a browser), the secret is what protects the route, and it is compared
@@ -17,20 +16,18 @@
 import { timingSafeEqual } from 'node:crypto'
 import { bookingManageLinkOrigin } from '@/lib/booking/event'
 import { runBookingReminders } from '@/lib/booking/reminders'
-import { readEnv } from '@/lib/env/env'
+import { readEnvValue } from '@/lib/env/env'
 import { readSubjectToken } from '@/lib/google/auth'
+import { errorJson, noStoreJson } from '@/lib/http/response'
 
 /** The job talks to Google and may send a handful of emails; this is its budget, not a visitor's. */
 export const maxDuration = 30
 
-const json = (body: unknown, status: number): Response =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
-
 /** The two generic answers of this route: a refusal, and a deployment that cannot serve it. */
-const errorResponse = (error: 'invalid' | 'unavailable', status: number): Response => json({ error }, status)
+type ReminderErrorCode = 'invalid' | 'unavailable'
+
+/** Answers one reminder failure with this route's own code union. */
+const fail = errorJson<ReminderErrorCode>
 
 /**
  * Writes the single diagnostic line of a failed reminder pass.
@@ -42,22 +39,10 @@ const logFailure = (detail: string): void => {
 }
 
 /** Reads the reminder secret of this deployment, or `undefined` when it has none. */
-const readReminderSecret = (): string | undefined => {
-  try {
-    return readEnv().CRON_SECRET
-  } catch {
-    return undefined
-  }
-}
+const readReminderSecret = (): string | undefined => readEnvValue('CRON_SECRET')
 
 /** Reads the deployment marker Vercel sets, or `undefined` when the environment is unreadable. */
-const readVercelEnv = (): string | undefined => {
-  try {
-    return readEnv().VERCEL_ENV
-  } catch {
-    return undefined
-  }
-}
+const readVercelEnv = (): string | undefined => readEnvValue('VERCEL_ENV')
 
 /**
  * True when the request carries the deployment's reminder secret as a bearer token.
@@ -92,24 +77,24 @@ const isAuthorized = (request: Request, secret: string): boolean => {
 export const POST = async (request: Request): Promise<Response> => {
   // The framework answers 405 for a method this module does not export; the guard keeps that true
   // for a caller that reaches the handler directly.
-  if (request.method !== 'POST') return errorResponse('invalid', 405)
+  if (request.method !== 'POST') return fail('invalid', 405)
 
   // A preview deployment never reminds: its manage links would point at an address that disappears
   // with the deployment, and a run there could race production into a duplicate send. The scheduled
   // run belongs to production; development and a local run are allowed.
   if (readVercelEnv() === 'preview') {
     logFailure('refused: preview deployment')
-    return errorResponse('unavailable', 503)
+    return fail('unavailable', 503)
   }
 
   const secret = readReminderSecret()
   if (secret === undefined) {
     logFailure('unavailable: secret-unset')
-    return errorResponse('unavailable', 503)
+    return fail('unavailable', 503)
   }
   if (!isAuthorized(request, secret)) {
     logFailure('refused: unauthorized')
-    return errorResponse('invalid', 401)
+    return fail('invalid', 401)
   }
 
   const result = await runBookingReminders({
@@ -121,10 +106,10 @@ export const POST = async (request: Request): Promise<Response> => {
   })
   if (!result.ok) {
     logFailure(result.detail)
-    return errorResponse('unavailable', 503)
+    return fail('unavailable', 503)
   }
 
   for (const detail of result.details) logFailure(detail)
 
-  return json({ sent: result.sent, failed: result.failed, skipped: result.skipped }, 200)
+  return noStoreJson({ sent: result.sent, failed: result.failed, skipped: result.skipped }, 200)
 }

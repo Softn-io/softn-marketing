@@ -29,6 +29,16 @@ describe('WaitlistSubmissionSchema', () => {
     },
   )
 
+  it.each(['a@b.c', 'a@b.c.d', 'a@b.'])('rejects %s, like the contact and booking schemas do', (email) => {
+    // The rule is the one the three forms share, so the waitlist never stores an address the other
+    // two refuse.
+    expect(WaitlistSubmissionSchema.safeParse({ email }).success).toBe(false)
+  })
+
+  it.each(['a@b.fr', 'a@b.co.uk', 'prenom.nom+tag@sous.domaine.io'])('accepts the normal address %s', (email) => {
+    expect(WaitlistSubmissionSchema.safeParse({ email }).success).toBe(true)
+  })
+
   it('rejects an address longer than the RFC limit', () => {
     const email = `${'a'.repeat(WAITLIST_EMAIL_MAX_LENGTH)}@example.fr`
 

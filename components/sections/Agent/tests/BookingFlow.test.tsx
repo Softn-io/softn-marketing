@@ -6,7 +6,7 @@ import { BOOKING_RULES } from '@/lib/booking/rules'
 import { agent } from '@/locales/fr/agent'
 import { chatbot } from '@/locales/fr/chatbot'
 import { BookingFlow, type BookingFlowProps } from '../BookingFlow'
-import { BOOKING_TYPING_DELAY_MS } from '../hooks/useBookingFlow'
+import { BOOKING_TYPING_DELAY_MS } from '../hooks/useScriptPacing'
 import {
   answerBooking,
   beforeContactLink,
@@ -720,6 +720,46 @@ describe('Booking flow failure and abandon states', () => {
         .getByRole('button', { name: /jeu\s*5\s*nov/ })
         .getAttribute('aria-pressed'),
     ).toBe('false')
+  })
+
+  it('returns to the recap with every answer kept after the slot was taken', async () => {
+    let bookingAttempt = 0
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/booking/slots') return jsonResponse({ slots: SLOTS })
+      if (url === '/api/booking') {
+        bookingAttempt += 1
+        return bookingAttempt === 1 ? jsonResponse({ error: 'slot-taken' }, 409) : jsonResponse({ booked: true })
+      }
+      return jsonResponse({ answer: 'Une réponse du modèle.' })
+    })
+    renderFlow()
+    await answerUpToRecap({ phone: '06 12 34 56 78' })
+
+    fireEvent.click(screen.getByRole('button', { name: chatbot.booking.recap.confirm }))
+    await waitFor(() => expect(slotChips().length).toBeGreaterThan(1))
+    expect(screen.getByText(chatbot.error.slotTaken)).toBeTruthy()
+
+    // A new time on the fresh list: the flow returns to the recap instead of asking the identity
+    // questions again, and every earlier answer is still there.
+    fireEvent.click(slotChips()[1] as HTMLElement)
+
+    expect(await screen.findByText(chatbot.booking.recap.title)).toBeTruthy()
+    expect(screen.queryByLabelText(chatbot.booking.steps.firstName.field)).toBeNull()
+    const recap = region().textContent ?? ''
+    for (const answer of ['Marie', 'Dupont', 'marie@example.fr', '06 12 34 56 78', 'PME', 'Marketing']) {
+      expect(recap, `the recap keeps "${answer}"`).toContain(answer)
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: chatbot.booking.recap.confirm }))
+    expect(await screen.findByText(chatbot.booking.success.title)).toBeTruthy()
+    expect(callsTo(fetchMock, '/api/booking')[1]?.body).toMatchObject({
+      need: 'Automatiser mes devis',
+      firstName: 'Marie',
+      lastName: 'Dupont',
+      email: 'marie@example.fr',
+      phone: '06 12 34 56 78',
+    })
   })
 
   it('keeps the booking error on the recap, with a retry that resends it', async () => {

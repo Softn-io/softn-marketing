@@ -19,8 +19,9 @@
 
 import { EMAIL_LINK_COLOR } from '@/lib/email/emailColors'
 import { htmlBody, mimeMessage, type HtmlLink } from '@/lib/email/mime'
-import { readEnv } from '@/lib/env/env'
-import { sendGmailMessage, type GmailFailure } from '@/lib/google/gmail'
+import { readEnvValue } from '@/lib/env/env'
+import { sendGmailMessage } from '@/lib/google/gmail'
+import { failureDetail } from '@/lib/http/errors'
 import { interpolate } from '@/lib/text/interpolate'
 import { SITE_ROUTES } from '@/lib/navigation/routes'
 import { CONTACT_SENDER_EMAIL, SITE_URL } from '@/lib/site/site'
@@ -56,19 +57,6 @@ export type ContactEmailOutcome =
       /** Stage and non-personal code of the failure; never a name, an address or a body. */
       readonly detail: string
     }
-
-/**
- * Stage and code of a failed Gmail call, in the shape the booking routes already log.
- *
- * The step of the credential chain comes first when one failed — the send walks the same keyless
- * chain as the calendar — and the name of the call otherwise; the code, the upstream status and
- * Google's machine-readable reason follow. Never an upstream body beyond that reason token, nor a
- * name, an address or a body.
- */
-const failureDetail = (call: string, failure: GmailFailure): string =>
-  `${failure.step ?? call} ${failure.error}${failure.status === undefined ? '' : ` status=${failure.status}`}${
-    failure.reason === undefined ? '' : ` reason=${failure.reason}`
-  }`
 
 /**
  * Quotes one visitor message for the plain-text part, one `>` per line.
@@ -319,7 +307,7 @@ const sendComposedContactEmail = async ({
     })
 
     const sent = await sendGmailMessage({ message, subjectToken })
-    return sent.ok ? { ok: true } : { ok: false, detail: failureDetail('gmail', sent) }
+    return sent.ok ? { ok: true } : { ok: false, detail: failureDetail(sent, 'gmail') }
   } catch {
     return { ok: false, detail: 'compose failed' }
   }
@@ -347,12 +335,7 @@ type ContactEmailInput = {
 export const sendContactNotificationEmail = async (
   input: ContactEmailInput & { readonly receivedAt: Date },
 ): Promise<ContactEmailOutcome> => {
-  let owner: string | undefined
-  try {
-    owner = readEnv().GOOGLE_CALENDAR_OWNER
-  } catch {
-    owner = undefined
-  }
+  const owner = readEnvValue('GOOGLE_CALENDAR_OWNER')
   if (owner === undefined) return { ok: false, detail: 'compose recipient-missing' }
 
   const content = notificationEmailContent({ ...input.lead, receivedAt: input.receivedAt })

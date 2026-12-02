@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { readEnv, type Env } from '@/lib/env/env'
+import { readEnvValue } from '@/lib/env/env'
+import { isRecord, isSameInstant } from '@/lib/text/values'
 
 /** Value accepted in a Baserow row: the scalar and multi-value shapes the REST API writes. */
 export type BaserowFieldValue = string | number | boolean | readonly string[]
@@ -42,12 +43,14 @@ export type UpdateBaserowRowInput = {
 }
 
 /**
- * Non-personal failure codes, mapped to a generic message by the calling Server Action.
+ * Non-personal failure codes, mapped to a generic message by the calling Route Handler.
  *
  * `schema-mismatch` means Baserow answered a create with a row id, but gave back a verified column
- * without the value that was sent: the row exists and only its cells are incomplete.
+ * without the value that was sent: the row exists and only its cells are incomplete. `missing-row`
+ * means the caller had no usable row id to write to — an event that never had a row, or a value the
+ * calendar returned that is not a row id — which is not an environment problem.
  */
-export type BaserowError = 'not-configured' | 'request-failed' | 'schema-mismatch'
+export type BaserowError = 'not-configured' | 'request-failed' | 'schema-mismatch' | 'missing-row'
 
 /**
  * Failure of a Baserow write: its code, plus the numeric status of the upstream answer when one came
@@ -91,22 +94,6 @@ type BaserowWriteInput = {
   /** Columns the answer must give back unchanged; a write without it verifies nothing. */
   verifyFields?: readonly BaserowFieldCheck[]
 }
-
-/** True when both values are ISO 8601 instants that parse to the same millisecond. */
-const isSameInstant = (sent: string, returned: string): boolean => {
-  const sentMs = Date.parse(sent)
-  const returnedMs = Date.parse(returned)
-  return Number.isFinite(sentMs) && Number.isFinite(returnedMs) && sentMs === returnedMs
-}
-
-/**
- * True when the value is a plain object: the shape Baserow gives back for a select cell.
- *
- * @param value Value read from a Baserow row.
- * @returns True when the value can carry named properties.
- */
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
  * True when Baserow gave back the value that was sent for one column.
@@ -163,14 +150,7 @@ const areVerifiedFieldsIntact = (
  * value into a failure: the caller only ever sees the code and the id.
  */
 const requestBaserow = async ({ url, method, fields, verifyFields }: BaserowWriteInput): Promise<BaserowResult> => {
-  let environment: Env
-  try {
-    environment = readEnv()
-  } catch {
-    return { ok: false, error: 'not-configured' }
-  }
-
-  const token = environment.BASEROW_TOKEN
+  const token = readEnvValue('BASEROW_TOKEN')
   if (token === undefined) return { ok: false, error: 'not-configured' }
 
   try {
@@ -224,12 +204,8 @@ export const createBaserowRow = async ({
   fields,
   verifyFields,
 }: CreateBaserowRowInput): Promise<BaserowResult> => {
-  let apiUrl: string
-  try {
-    apiUrl = readEnv().BASEROW_API_URL
-  } catch {
-    return { ok: false, error: 'not-configured' }
-  }
+  const apiUrl = readEnvValue('BASEROW_API_URL')
+  if (apiUrl === undefined) return { ok: false, error: 'not-configured' }
 
   if (tableId === '') return { ok: false, error: 'not-configured' }
 
@@ -253,14 +229,11 @@ export const createBaserowRow = async ({
  * @returns The id of the updated row, or a non-personal failure code.
  */
 export const updateBaserowRow = async ({ tableId, rowId, fields }: UpdateBaserowRowInput): Promise<BaserowResult> => {
-  if (tableId === '' || !Number.isInteger(rowId) || rowId <= 0) return { ok: false, error: 'not-configured' }
+  if (tableId === '') return { ok: false, error: 'not-configured' }
+  if (!Number.isInteger(rowId) || rowId <= 0) return { ok: false, error: 'missing-row' }
 
-  let apiUrl: string
-  try {
-    apiUrl = readEnv().BASEROW_API_URL
-  } catch {
-    return { ok: false, error: 'not-configured' }
-  }
+  const apiUrl = readEnvValue('BASEROW_API_URL')
+  if (apiUrl === undefined) return { ok: false, error: 'not-configured' }
 
   return requestBaserow({
     url: `${apiUrl}/api/database/rows/table/${encodeURIComponent(tableId)}/${rowId}/?user_field_names=true`,
@@ -287,12 +260,7 @@ export const baserowLeadRowUrl = (rowId: number | string | undefined): string | 
   const id = String(rowId)
   if (!/^\d+$/.test(id)) return undefined
 
-  let viewUrl: string | undefined
-  try {
-    viewUrl = readEnv().BASEROW_LEADS_VIEW_URL
-  } catch {
-    viewUrl = undefined
-  }
+  const viewUrl = readEnvValue('BASEROW_LEADS_VIEW_URL')
   if (viewUrl === undefined) return undefined
 
   return `${viewUrl}/row/${id}`

@@ -1,13 +1,15 @@
-import { checkRateLimit, trustedClientIp, type RateLimitFailure, type RateLimitPolicy } from '@/lib/security/rateLimit'
-import { createBaserowRow, type BaserowFailure, type BaserowResult } from '@/lib/baserow/baserow'
-import { hasJsonContentType, isSameOriginRequest } from '@/lib/http/guard'
+import { type RateLimitPolicy } from '@/lib/security/rateLimit'
+import { createLeadRow } from '@/lib/baserow/leads'
+import { failureDetail } from '@/lib/http/errors'
+import { declaredBodyTooLarge, guardJsonRequest, readJsonBody } from '@/lib/http/guard'
+import { errorJson, noStoreJson } from '@/lib/http/response'
 import { readContactAltcha, verifyContactAltchaPayload, type ContactAltcha } from '@/lib/contact/altcha'
 import { sendContactAutoReplyEmail, sendContactNotificationEmail, type ContactEmailOutcome } from '@/lib/contact/emails'
 import { contactDayKeyOfInstant } from '@/lib/contact/labels'
 import { contactLeadFields, CONTACT_LEAD_REQUIRED_FIELD_CHECKS, type ContactLead } from '@/lib/contact/lead'
 import { CONTACT_REPLAY_STORE_UNAVAILABLE } from '@/lib/contact/replayStore'
-import { readEnv } from '@/lib/env/env'
 import { readSubjectToken } from '@/lib/google/auth'
+import { isRecord } from '@/lib/text/values'
 import {
   ContactRequestSchema,
   CONTACT_FIELDS,
@@ -40,16 +42,8 @@ const CONTACT_RATE_LIMIT_POLICY: RateLimitPolicy = {
   maxRequests: CONTACT_RATE_LIMIT_MAX_REQUESTS,
 }
 
-const json = (body: unknown, status: number): Response =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'no-store' },
-  })
-
-const errorResponse = (error: ContactErrorCode, status: number): Response => json({ error }, status)
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Answers one failure with this surface's own code union. */
+const fail = errorJson<ContactErrorCode>
 
 /**
  * Reads one text field from a body that is not validated yet.
@@ -62,14 +56,6 @@ const textFieldOf = (body: unknown, name: string): string => {
   const value = body[name]
   return typeof value === 'string' ? value : ''
 }
-
-/** Diagnostic detail of a rate-limit store failure: the code, plus the store status when one answered. */
-const rateLimitFailureDetail = (failure: RateLimitFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
-
-/** Diagnostic detail of a Baserow failure: the code, plus the upstream status when one answered. */
-const baserowFailureDetail = (failure: BaserowFailure): string =>
-  failure.status === undefined ? failure.error : `${failure.error} status=${failure.status}`
 
 /**
  * Writes the single diagnostic line of a failed submission.
@@ -89,36 +75,6 @@ const leadOfRequest = ({ firstName, lastName, email, subject, message }: Contact
   subject,
   message,
 })
-
-/**
- * Stores the message in the Baserow leads table.
- *
- * A missing table id is reported as `not-configured` without a network call, so a preview or a test
- * without the variable keeps working. The create verifies every column this form writes, so a
- * renamed or missing one comes back as `schema-mismatch` with the id of the row that was created,
- * instead of a lead stored without its subject.
- */
-const createContactLeadRow = async ({
-  lead,
-  consentOn,
-}: {
-  lead: ContactLead
-  consentOn: string
-}): Promise<BaserowResult> => {
-  let tableId: string | undefined
-  try {
-    tableId = readEnv().BASEROW_LEADS_TABLE_ID
-  } catch {
-    tableId = undefined
-  }
-  if (tableId === undefined) return { ok: false, error: 'not-configured' }
-
-  return createBaserowRow({
-    tableId,
-    fields: contactLeadFields({ lead, consentOn }),
-    verifyFields: CONTACT_LEAD_REQUIRED_FIELD_CHECKS,
-  })
-}
 
 /**
  * Sends the notification and the automatic reply, in parallel, and logs the failures.
@@ -176,7 +132,7 @@ const handleContactMessage = async (altcha: ContactAltcha, request: Request, bod
     textFieldOf(body, CONTACT_FIELDS.honeypot) !== '' ||
     isContactSubmissionTooFast(textFieldOf(body, CONTACT_FIELDS.renderedAt), Date.now())
   ) {
-    return json({ sent: true }, 200)
+    return noStoreJson({ sent: true }, 200)
   }
 
   const verification = await verifyContactAltchaPayload(altcha, textFieldOf(body, CONTACT_FIELDS.altcha))
@@ -184,15 +140,15 @@ const handleContactMessage = async (altcha: ContactAltcha, request: Request, bod
   // payload, and it answers the unavailable copy so the visitor can come back later.
   if (verification.error === CONTACT_REPLAY_STORE_UNAVAILABLE) {
     logFailure('unavailable: replay store')
-    return errorResponse('unavailable', 503)
+    return fail('unavailable', 503)
   }
   if (verification.error !== null) {
     logFailure(`invalid: altcha ${verification.error}`)
-    return errorResponse('invalid', 400)
+    return fail('invalid', 400)
   }
 
   const parsed = ContactRequestSchema.safeParse(body)
-  if (!parsed.success) return errorResponse('invalid', 400)
+  if (!parsed.success) return fail('invalid', 400)
 
   // The consent instant is stamped here, on receipt: a value sent by the client would attest a claim
   // the server never witnessed.
@@ -200,21 +156,24 @@ const handleContactMessage = async (altcha: ContactAltcha, request: Request, bod
   const consentOn = contactDayKeyOfInstant(receivedAt)
   if (consentOn === '') {
     logFailure('unavailable: consent instant unreadable')
-    return errorResponse('unavailable', 503)
+    return fail('unavailable', 503)
   }
 
   const lead = leadOfRequest(parsed.data)
-  const stored = await createContactLeadRow({ lead, consentOn })
+  const stored = await createLeadRow({
+    fields: contactLeadFields({ lead, consentOn }),
+    verifyFields: CONTACT_LEAD_REQUIRED_FIELD_CHECKS,
+  })
   if (!stored.ok) {
-    logFailure(`lead not stored: baserow ${baserowFailureDetail(stored)}`)
-    if (stored.error !== 'schema-mismatch') return errorResponse('unavailable', 503)
+    logFailure(`lead not stored: baserow ${failureDetail(stored)}`)
+    if (stored.error !== 'schema-mismatch') return fail('unavailable', 503)
     // The row exists but a verified column came back empty: the message is kept and the notification
     // that follows carries it in full, so the visitor is told the message was sent.
   }
 
   await sendContactEmails({ lead, receivedAt, subjectToken: readSubjectToken(request) })
 
-  return json({ sent: true }, 200)
+  return noStoreJson({ sent: true }, 200)
 }
 
 /**
@@ -232,42 +191,24 @@ const handleContactMessage = async (altcha: ContactAltcha, request: Request, bod
  * @returns `{ sent: true }` on success, or `{ error }` with 400, 403, 415, 429 or 503.
  */
 export const POST = async (request: Request): Promise<Response> => {
-  if (!isSameOriginRequest(request)) return errorResponse('invalid', 403)
-  if (!hasJsonContentType(request)) return errorResponse('invalid', 415)
-
-  const limit = await checkRateLimit(trustedClientIp(request), CONTACT_RATE_LIMIT_POLICY)
-  if (!limit.ok) {
-    logFailure(`unavailable: rate-limit ${rateLimitFailureDetail(limit)}`)
-    return errorResponse('unavailable', 503)
+  const guarded = await guardJsonRequest(request, CONTACT_RATE_LIMIT_POLICY)
+  if (!guarded.ok) {
+    // Only a failed store is worth a line: a refusal or a bad content type is the caller's own doing.
+    if (guarded.detail !== undefined) logFailure(`unavailable: rate-limit ${guarded.detail}`)
+    return fail(guarded.error, guarded.status)
   }
-  if (limit.data === 'limited') return errorResponse('rate-limited', 429)
 
   // Cheap refusal first when the client declared a length; the bound below is what decides.
-  const declaredLength = Number(request.headers.get('content-length') ?? '')
-  if (Number.isFinite(declaredLength) && declaredLength > CONTACT_MAX_BODY_BYTES) {
-    return errorResponse('invalid', 400)
-  }
+  if (declaredBodyTooLarge(request, CONTACT_MAX_BODY_BYTES)) return fail('invalid', 400)
 
   const altcha = await readContactAltcha()
   if (altcha === null) {
     logFailure('unavailable: altcha key-unset')
-    return errorResponse('unavailable', 503)
+    return fail('unavailable', 503)
   }
 
-  let raw: string
-  try {
-    raw = await request.text()
-  } catch {
-    return errorResponse('invalid', 400)
-  }
-  if (Buffer.byteLength(raw, 'utf8') > CONTACT_MAX_BODY_BYTES) return errorResponse('invalid', 400)
+  const body = await readJsonBody(request, CONTACT_MAX_BODY_BYTES)
+  if (!body.ok) return fail(body.error, body.status)
 
-  let body: unknown
-  try {
-    body = JSON.parse(raw)
-  } catch {
-    return errorResponse('invalid', 400)
-  }
-
-  return handleContactMessage(altcha, request, body)
+  return handleContactMessage(altcha, request, body.data)
 }
