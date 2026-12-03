@@ -110,3 +110,27 @@
   outline: 2px solid var(--softn-border-active);
   outline-offset: 2px;
 }
+
+/*
+ * Light theme: the glow violet is a dark-theme accent, and as text on the light page it measures
+ * 2.5:1. The accent violet paints the link instead (5.2:1 on the page), and the richer violet
+ * keeps the hover above the same bar. Both cases of the light theme are covered, the explicit
+ * choice and the system preference with no choice recorded, exactly like `.eyebrow` above.
+ */
+:global([data-theme='light']) .success-link {
+  color: var(--softn-brand-accent);
+}
+
+:global([data-theme='light']) .success-link:hover {
+  color: var(--softn-brand-rich);
+}
+
+@media (prefers-color-scheme: light) {
+  :global(:root:not([data-theme='dark'])) .success-link {
+    color: var(--softn-brand-accent);
+  }
+
+  :global(:root:not([data-theme='dark'])) .success-link:hover {
+    color: var(--softn-brand-rich);
+  }
+}

@@ -53,6 +53,22 @@
   color: var(--softn-brand-glow);
 }
 
+/*
+ * Light theme: the glow violet is a dark-theme accent, and as text on the light page it measures
+ * 2.5:1. The accent violet paints the marker instead (5.2:1 on the page), like the `.link` rule
+ * below. Both cases of the light theme are covered, the explicit choice and the system preference
+ * with no choice recorded.
+ */
+:global([data-theme='light']) .required::after {
+  color: var(--softn-brand-accent);
+}
+
+@media (prefers-color-scheme: light) {
+  :global(:root:not([data-theme='dark'])) .required::after {
+    color: var(--softn-brand-accent);
+  }
+}
+
 .input,
 .select,
 .textarea {
