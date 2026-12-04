@@ -16,7 +16,7 @@ import { bookingLeadFields, BOOKING_LEAD_REQUIRED_FIELD_CHECKS } from '@/lib/boo
 import { readBookingLinkSecret } from '@/lib/booking/manageToken'
 import { BOOKING_RULES } from '@/lib/booking/rules'
 import { failureDetail } from '@/lib/http/errors'
-import { guardJsonRequest, readJsonBody } from '@/lib/http/guard'
+import { guardJsonRequest, readBoundedJsonBody } from '@/lib/http/guard'
 import { errorJson, noStoreJson } from '@/lib/http/response'
 import { BOOKING_RATE_LIMIT_POLICY } from '@/lib/security/rateLimit'
 import { readSubjectToken } from '@/lib/google/auth'
@@ -24,7 +24,7 @@ import { insertBookingEvent } from '@/lib/google/events'
 import { markBookingLeadNotStored, patchBookingPrivateProperties, storeBookingLeadRowId } from '@/lib/google/marks'
 import { BOOKING_LEAD_ROW_ID_PROPERTY, BOOKING_LEAD_STORED_PROPERTY } from '@/lib/google/properties'
 import { BookingRequestSchema, type BookingRequest } from '@/schemas/booking'
-import { BOOKING_HONEYPOT_FIELD, type BookingErrorCode } from '@/schemas/bookingLimits'
+import { BOOKING_HONEYPOT_FIELD, BOOKING_MAX_BODY_BYTES, type BookingErrorCode } from '@/schemas/bookingLimits'
 
 /** The calendar client signs its JWT with `node:crypto`, so this route runs on the Node.js runtime. */
 export const runtime = 'nodejs'
@@ -162,7 +162,7 @@ export const POST = async (request: Request): Promise<Response> => {
     return fail(guarded.error, guarded.status)
   }
 
-  const body = await readJsonBody(request)
+  const body = await readBoundedJsonBody(request, BOOKING_MAX_BODY_BYTES)
   if (!body.ok) return fail(body.error, body.status)
 
   const parsed = BookingRequestSchema.safeParse(body.data)

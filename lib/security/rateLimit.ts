@@ -55,6 +55,41 @@ export const BOOKING_RATE_LIMIT_POLICY: RateLimitPolicy = {
   maxRequests: BOOKING_RATE_LIMIT_MAX_REQUESTS,
 }
 
+/** Namespace of the waitlist counter keys inside the shared Redis database. */
+const WAITLIST_STORE_KEY_PREFIX = 'waitlist:rl:'
+
+/**
+ * Policy of the waitlist Server Action, whose form holds a single e-mail field.
+ *
+ * Five signups per client and per ten minutes, the same budget as the contact form: a visitor
+ * submits once and rarely retries, so the cap only stops a scripted flood of junk rows while a
+ * shared office address still leaves room for its colleagues. Counted under its own prefix, so a
+ * visitor who also wrote to the studio or chatted with the assistant spends a separate budget here.
+ */
+export const WAITLIST_RATE_LIMIT_POLICY: RateLimitPolicy = {
+  keyPrefix: WAITLIST_STORE_KEY_PREFIX,
+  windowMs: 600_000,
+  maxRequests: 5,
+}
+
+/** Namespace of the reminder failure-counter keys inside the shared Redis database. */
+const REMINDER_FAILURE_STORE_KEY_PREFIX = 'reminders:fail:'
+
+/**
+ * Policy of the reminders route's failed-authentication counter, not of its requests.
+ *
+ * Only a refused bearer token is counted, so a correct secret from Vercel Cron or the GitHub
+ * workflow never spends this budget and can never be locked out; the cap bounds how many refusals
+ * one client can pull in a window. Twenty refusals per client and per ten minutes leaves a
+ * misconfigured scheduler (two runs an hour) far under the cap, and cuts the log noise and the
+ * guess rate of a scripted attempt.
+ */
+export const REMINDER_FAILURE_RATE_LIMIT_POLICY: RateLimitPolicy = {
+  keyPrefix: REMINDER_FAILURE_STORE_KEY_PREFIX,
+  windowMs: 600_000,
+  maxRequests: 20,
+}
+
 /** Bucket used when no platform header carries a client IP. */
 const UNKNOWN_CLIENT = 'unknown'
 
@@ -79,8 +114,11 @@ const firstHeaderValue = (value: string | null): string | undefined => {
   return first === undefined || first === '' ? undefined : first
 }
 
+/** Minimal read-only header source: a Web `Headers`, from a request or from `next/headers`. */
+type HeaderReader = { get(name: string): string | null }
+
 /**
- * Client IP as set by the hosting platform, or the shared `unknown` bucket.
+ * Client IP as set by the hosting platform, read from any header source.
  *
  * Vercel overwrites `x-forwarded-for` and does not forward the external value, which prevents IP
  * spoofing (`https://vercel.com/docs/headers/request-headers`). `x-vercel-forwarded-for` carries
@@ -89,13 +127,24 @@ const firstHeaderValue = (value: string | null): string | undefined => {
  * value would otherwise buy a fresh counter. Without either header every caller shares the
  * `unknown` bucket, which limits itself instead of allowing unlimited traffic.
  *
+ * A Route Handler hands over `request.headers`; a Server Action, which has no `Request`, hands over
+ * the read-only headers of `next/headers`, so both count under the same trusted logic.
+ *
+ * @param headers Headers of the incoming request.
+ * @returns Platform-provided client IP, never logged nor stored as is.
+ */
+export const trustedClientIpFromHeaders = (headers: HeaderReader): string =>
+  firstHeaderValue(headers.get('x-vercel-forwarded-for')) ??
+  firstHeaderValue(headers.get('x-real-ip')) ??
+  UNKNOWN_CLIENT
+
+/**
+ * Client IP of a Route Handler request, from {@link trustedClientIpFromHeaders}.
+ *
  * @param request Incoming request.
  * @returns Platform-provided client IP, never logged nor stored as is.
  */
-export const trustedClientIp = (request: Request): string =>
-  firstHeaderValue(request.headers.get('x-vercel-forwarded-for')) ??
-  firstHeaderValue(request.headers.get('x-real-ip')) ??
-  UNKNOWN_CLIENT
+export const trustedClientIp = (request: Request): string => trustedClientIpFromHeaders(request.headers)
 
 /**
  * Best-effort in-memory window, used outside production when the shared store is not configured.

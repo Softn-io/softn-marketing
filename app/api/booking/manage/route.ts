@@ -39,12 +39,13 @@ import { readBookingLinkSecret, verifyBookingManageToken } from '@/lib/booking/m
 import { BOOKING_RULES, manageCancelVerdict, manageRescheduleVerdict } from '@/lib/booking/rules'
 import { listFreeSlots, recheckSlot } from '@/lib/booking/slots'
 import { failureDetail } from '@/lib/http/errors'
-import { guardJsonRequest, readJsonBody } from '@/lib/http/guard'
+import { guardJsonRequest, readBoundedJsonBody } from '@/lib/http/guard'
 import { errorJson, noStoreJson } from '@/lib/http/response'
 import { BOOKING_RATE_LIMIT_POLICY } from '@/lib/security/rateLimit'
 import { readSubjectToken } from '@/lib/google/auth'
 import { cancelBookingEvent, readBookingEvent, rescheduleBookingEvent, type BookingEvent } from '@/lib/google/events'
 import {
+  BOOKING_MANAGE_MAX_BODY_BYTES,
   BookingManageRequestSchema,
   type BookingCancelReason,
   type BookingManageErrorCode,
@@ -297,7 +298,7 @@ export const POST = async (request: Request): Promise<Response> => {
     return fail(guarded.error, guarded.status)
   }
 
-  const body = await readJsonBody(request)
+  const body = await readBoundedJsonBody(request, BOOKING_MANAGE_MAX_BODY_BYTES)
   if (!body.ok) return fail(body.error, body.status)
 
   const parsed = BookingManageRequestSchema.safeParse(body.data)

@@ -25,6 +25,18 @@ export const BOOKING_PHONE_MAX_LENGTH = 40
 export const BOOKING_EMAIL_MAX_LENGTH = 254
 
 /**
+ * Upper bound on one `POST /api/booking` body, in bytes.
+ *
+ * The valid maximal payload — the raw-length maximum the client can send — is the schema's pre-strip
+ * and pre-trim maxima: the need at 500 + 64 characters, each name at 100 + 64, the e-mail at 254,
+ * the phone at 40 and the honeypot at 200. `JSON.stringify` writes a control character or a lone
+ * surrogate as `\uXXXX`, so one raw code unit costs up to 6 bytes on the wire; the values then reach
+ * about 8.4 KB, and the keys and punctuation add about 100 bytes more. 12 KiB (12 288) rounds up
+ * above that worst case, so the bound never refuses a payload the schema accepts.
+ */
+export const BOOKING_MAX_BODY_BYTES = 12_288
+
+/**
  * Name of the honeypot field of the booking request. A field a visitor never sees: a client that
  * fills it is not a visitor, and the request is answered as if it had succeeded.
  */

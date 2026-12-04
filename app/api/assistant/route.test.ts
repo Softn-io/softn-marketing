@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { requestChatCompletion } from '@/lib/assistant/mistral'
+import { ASSISTANT_MAX_BODY_BYTES } from '@/schemas/assistantLimits'
 import { POST } from './route'
 
 vi.mock('@/lib/assistant/mistral', () => ({ requestChatCompletion: vi.fn() }))
@@ -67,6 +68,55 @@ describe('POST /api/assistant', () => {
     expect((await POST(request({ question: '   ' }, headers))).status).toBe(400)
     expect(completionMock).not.toHaveBeenCalled()
     expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it('refuses a body larger than the bound before parsing it', async () => {
+    const response = await POST(request({ question: 'a'.repeat(ASSISTANT_MAX_BODY_BYTES), history: [] }))
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid' })
+    expect(completionMock).not.toHaveBeenCalled()
+  })
+
+  it('bounds a chunked body with no declared length on the bytes it actually receives', async () => {
+    const oversized = JSON.stringify({ question: 'a'.repeat(ASSISTANT_MAX_BODY_BYTES), history: [] })
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(oversized))
+        controller.close()
+      },
+    })
+    // The runtime requires `duplex` for a streamed body; the DOM type does not carry it yet.
+    const init: RequestInit & { duplex?: 'half' } = {
+      method: 'POST',
+      headers: { origin: 'http://localhost', 'content-type': 'application/json' },
+      body: stream,
+      duplex: 'half',
+    }
+    const chunked = new Request('http://localhost/api/assistant', init)
+
+    const response = await POST(chunked)
+
+    expect(chunked.headers.get('content-length')).toBeNull()
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid' })
+    expect(completionMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts the largest payload the schema allows, so the bound never refuses a valid body', async () => {
+    // Lone surrogates are schema-valid and serialize to `\uXXXX`, the 6-byte worst case per code
+    // unit: the raw maximum is 500 code units per string, eleven strings with the full history.
+    const maximal = '\uD800'.repeat(500)
+    const response = await POST(
+      request({
+        question: maximal,
+        history: Array.from({ length: 10 }, () => ({ role: 'assistant', content: maximal })),
+      }),
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ answer: 'Une réponse ancrée.' })
+    expect(completionMock).toHaveBeenCalledTimes(1)
   })
 
   it('answers from the grounded bundle and sends the bounded history plus the question', async () => {

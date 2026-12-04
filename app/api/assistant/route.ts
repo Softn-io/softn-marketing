@@ -3,10 +3,10 @@ import { requestChatCompletion } from '@/lib/assistant/mistral'
 import { getOkfBundle } from '@/lib/assistant/okf'
 import { resolveAssistantAnswer } from '@/lib/assistant/answer'
 import { failureDetail } from '@/lib/http/errors'
-import { guardJsonRequest, readJsonBody } from '@/lib/http/guard'
+import { guardJsonRequest, readBoundedJsonBody } from '@/lib/http/guard'
 import { errorJson, noStoreJson } from '@/lib/http/response'
 import { ASSISTANT_RATE_LIMIT_POLICY } from '@/lib/security/rateLimit'
-import { AssistantRequestSchema, type AssistantErrorCode } from '@/schemas/assistant'
+import { ASSISTANT_MAX_BODY_BYTES, AssistantRequestSchema, type AssistantErrorCode } from '@/schemas/assistant'
 
 /** Route Handlers that read the bundle from disk must run on the Node.js runtime. */
 export const runtime = 'nodejs'
@@ -55,7 +55,7 @@ export const POST = async (request: Request): Promise<Response> => {
     return fail(guarded.error, guarded.status)
   }
 
-  const body = await readJsonBody(request)
+  const body = await readBoundedJsonBody(request, ASSISTANT_MAX_BODY_BYTES)
   if (!body.ok) return fail(body.error, body.status)
 
   const parsed = AssistantRequestSchema.safeParse(body.data)

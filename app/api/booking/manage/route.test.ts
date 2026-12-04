@@ -4,7 +4,7 @@ import { BOOKING_LEAD_FIELDS, BOOKING_LEAD_STATUS_CANCELLED } from '@/lib/bookin
 import { bookingManageToken, verifyBookingManageToken } from '@/lib/booking/manageToken'
 import { BOOKING_RULES } from '@/lib/booking/rules'
 import { isBookingSlotsResponse } from '@/schemas/bookingLimits'
-import { isBookingManageErrorResponse } from '@/schemas/bookingManageLimits'
+import { BOOKING_MANAGE_MAX_BODY_BYTES, isBookingManageErrorResponse } from '@/schemas/bookingManageLimits'
 import { POST } from './route'
 
 const calendarMock = vi.hoisted(() => ({
@@ -185,6 +185,48 @@ describe('POST /api/booking/manage guards', () => {
     expect((await POST(request({ action: 'unknown', token: tokenFor() }))).status).toBe(400)
     expect((await POST(request({ action: 'reschedule', token: tokenFor() }))).status).toBe(400)
     expect(calendarMock.readBookingEvent).not.toHaveBeenCalled()
+  })
+
+  it('refuses a body larger than the bound before parsing it', async () => {
+    const response = await POST(request({ action: 'cancel', token: 'a'.repeat(BOOKING_MANAGE_MAX_BODY_BYTES) }))
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid' })
+    expect(calendarMock.readBookingEvent).not.toHaveBeenCalled()
+  })
+
+  it('bounds a chunked body with no declared length on the bytes it actually receives', async () => {
+    const oversized = JSON.stringify({ action: 'cancel', token: 'a'.repeat(BOOKING_MANAGE_MAX_BODY_BYTES) })
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(oversized))
+        controller.close()
+      },
+    })
+    // The runtime requires `duplex` for a streamed body; the DOM type does not carry it yet.
+    const init: RequestInit & { duplex?: 'half' } = {
+      method: 'POST',
+      headers: { origin: 'http://localhost', 'content-type': 'application/json' },
+      body: stream,
+      duplex: 'half',
+    }
+    const chunked = new Request('http://localhost/api/booking/manage', init)
+
+    const response = await POST(chunked)
+
+    expect(chunked.headers.get('content-length')).toBeNull()
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid' })
+    expect(calendarMock.readBookingEvent).not.toHaveBeenCalled()
+  })
+
+  it('accepts the largest payload the schema allows, so the bound never refuses a valid body', async () => {
+    // Lone surrogates are schema-valid and serialize to `\uXXXX`, the 6-byte worst case per code
+    // unit: the token fills its 200-code-unit maximum.
+    const response = await POST(request({ action: 'reschedule', token: '\uD800'.repeat(200), slot: freeSlot().start }))
+
+    // The size check let the maximal body through: the route then refused the junk token, not the size.
+    expect(response.status).toBe(403)
   })
 
   it('answers the rate limit with its own code', async () => {

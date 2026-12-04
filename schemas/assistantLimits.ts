@@ -18,6 +18,17 @@ export const ASSISTANT_HISTORY_MAX_MESSAGES = 10
 /** Longest accepted text for one past turn, in characters. */
 export const ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH = 500
 
+/**
+ * Upper bound on one `POST /api/assistant` body, in bytes.
+ *
+ * The valid maximal payload — the raw-length maximum the client can send — is 11 strings of 500 code
+ * units: the question, plus 10 history turns. `JSON.stringify` writes a control character or a lone
+ * surrogate as `\uXXXX`, so one raw code unit costs up to 6 bytes on the wire; the values then reach
+ * 11 × 500 × 6 = 33 000 bytes, and the keys and punctuation add a few hundred more. 40 KiB (40 960)
+ * rounds up above that worst case, so the bound never refuses a payload the schema accepts.
+ */
+export const ASSISTANT_MAX_BODY_BYTES = 40_960
+
 /** Error codes of the assistant Route Handler, mapped to locale copy by the UI. */
 export const ASSISTANT_ERROR_CODES = ['invalid', 'rate-limited', 'unavailable'] as const
 
