@@ -24,12 +24,13 @@ const filled = (template: string): string => template.replaceAll('{assistantName
 /**
  * Renders the section and waits for the lazy conversation island.
  *
- * The island arrives through `next/dynamic`, so it mounts one import later than the section itself;
- * waiting on its composer keeps every query below reading the mounted conversation.
+ * The island arrives through `next/dynamic` with SSR off: until it does, the section shows the
+ * placeholder, whose wrapper is inert. Waiting for that wrapper to disappear keeps every query below
+ * reading the mounted conversation rather than the placeholder's copy of its controls.
  */
 const renderSection = async (): Promise<ReturnType<typeof render>> => {
   const view = render(<Agent />)
-  await screen.findByLabelText(agent.inputLabel)
+  await waitFor(() => expect(view.container.querySelector('[inert]')).toBeNull())
   return view
 }
 

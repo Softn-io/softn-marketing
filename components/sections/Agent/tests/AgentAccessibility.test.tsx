@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { agent } from '@/locales/fr/agent'
 import { ASSISTANT_NAME, chatbot } from '@/locales/fr/chatbot'
@@ -17,13 +17,13 @@ const filled = (template: string): string => template.replaceAll('{assistantName
 /**
  * Renders the section and waits for the lazy conversation island.
  *
- * The island arrives through `next/dynamic` with SSR off, so the section first shows the
- * server-rendered welcome exchange and the composer mounts one import later; waiting on the composer
- * keeps every query below reading the mounted conversation.
+ * The island arrives through `next/dynamic` with SSR off: until it does, the section shows the
+ * placeholder, whose wrapper is inert. Waiting for that wrapper to disappear keeps every query below
+ * reading the mounted conversation rather than the placeholder's copy of its controls.
  */
 const renderSection = async (): Promise<ReturnType<typeof render>> => {
   const view = render(<Agent />)
-  await screen.findByLabelText(agent.inputLabel)
+  await waitFor(() => expect(view.container.querySelector('[inert]')).toBeNull())
   return view
 }
 
