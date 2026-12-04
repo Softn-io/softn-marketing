@@ -6,7 +6,10 @@ import {
   ASSISTANT_RATE_LIMIT_WINDOW_MS,
   BOOKING_RATE_LIMIT_POLICY,
   checkRateLimit,
+  REMINDER_FAILURE_RATE_LIMIT_POLICY,
   trustedClientIp,
+  trustedClientIpFromHeaders,
+  WAITLIST_RATE_LIMIT_POLICY,
 } from './rateLimit'
 
 const REST_URL = 'https://eu1-example.upstash.io'
@@ -49,6 +52,18 @@ describe('rate-limit policies', () => {
     expect(BOOKING_RATE_LIMIT_POLICY.keyPrefix).not.toBe(ASSISTANT_RATE_LIMIT_POLICY.keyPrefix)
     expect(BOOKING_RATE_LIMIT_POLICY.keyPrefix).toBe('booking:rl:')
     expect(ASSISTANT_RATE_LIMIT_POLICY.keyPrefix).toBe('assistant:rl:')
+  })
+
+  it('gives the waitlist and the reminder failure counter their own namespaces', () => {
+    const prefixes = [
+      ASSISTANT_RATE_LIMIT_POLICY.keyPrefix,
+      BOOKING_RATE_LIMIT_POLICY.keyPrefix,
+      WAITLIST_RATE_LIMIT_POLICY.keyPrefix,
+      REMINDER_FAILURE_RATE_LIMIT_POLICY.keyPrefix,
+    ]
+    expect(new Set(prefixes).size).toBe(prefixes.length)
+    expect(WAITLIST_RATE_LIMIT_POLICY.keyPrefix).toBe('waitlist:rl:')
+    expect(REMINDER_FAILURE_RATE_LIMIT_POLICY.keyPrefix).toBe('reminders:fail:')
   })
 
   it('keeps the booking window and cap the booking surfaces have always had', () => {
@@ -286,5 +301,13 @@ describe('trustedClientIp', () => {
   it('uses one shared unknown bucket without a trusted header', () => {
     expect(trustedClientIp(request({}))).toBe('unknown')
     expect(trustedClientIp(request({ 'x-vercel-forwarded-for': '  ' }))).toBe('unknown')
+  })
+
+  it('reads the same trusted headers from a plain header source', () => {
+    expect(trustedClientIpFromHeaders(new Headers({ 'x-real-ip': '203.0.113.12' }))).toBe('203.0.113.12')
+    expect(trustedClientIpFromHeaders(new Headers({ 'x-vercel-forwarded-for': '203.0.113.13, 10.0.0.1' }))).toBe(
+      '203.0.113.13',
+    )
+    expect(trustedClientIpFromHeaders(new Headers())).toBe('unknown')
   })
 })
