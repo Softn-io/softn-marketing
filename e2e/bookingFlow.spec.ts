@@ -43,17 +43,36 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Locator, type Page, type Route } from './support/test'
+import { expect, test, type Locator, type Page } from './support/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import { seedStoredConsent } from './support/consent'
+import {
+  ANSWERS,
+  CONSENT_MESSAGE,
+  ROLE_OPTION,
+  SLOT_DAYS,
+  STRUCTURE_OPTION,
+  bookingRegion,
+  dayRow,
+  recordExternalRequests,
+  slotChip,
+  timeRowOf,
+} from './support/bookingFlowLocators'
+import {
+  mockBooking,
+  mockHappyPath,
+  MANY_SLOTS,
+  SLOTS,
+  type MockAnswer,
+  type RecordedCalls,
+} from './support/bookingMocks'
 import { SECTION_IDS } from '../lib/navigation/anchors'
 import { interpolate } from '../lib/text/interpolate'
 import { SITE_ROUTES } from '../lib/navigation/routes'
 import { ASSISTANT_NAME, chatbot } from '../locales/fr/chatbot'
 import { offers } from '../locales/fr/offers'
 import { withAssistantName } from '../components/sections/Agent/data/agentMessages'
-import { findFreeSlots, type BookingSlot } from '../lib/booking/availability'
-import { groupSlotsByDay } from '../lib/booking/days'
+import { type BookingSlot } from '../lib/booking/availability'
 import {
   formatBookingDayLabel,
   formatBookingDayLongLabel,
@@ -75,27 +94,6 @@ import { BOOKING_TYPING_DELAY_MS } from '../components/sections/Agent/hooks/useS
  */
 const filled = (template: string): string =>
   interpolate(template, { contactPageLink: chatbot.contactPageLinkLabel, assistantName: ASSISTANT_NAME })
-
-/** Slots the mocked availability answers: the first eight free slots the rules offer. */
-const SLOTS: readonly BookingSlot[] = findFreeSlots({
-  rules: BOOKING_RULES,
-  busy: [],
-  bookedCallsPerDay: {},
-  now: new Date('2026-11-02T09:00:00Z'),
-  limit: 8,
-})
-
-/** Enough slots to fill the day row past the 375 px chat column: nine working days at four calls. */
-const MANY_SLOTS: readonly BookingSlot[] = findFreeSlots({
-  rules: BOOKING_RULES,
-  busy: [],
-  bookedCallsPerDay: {},
-  now: new Date('2026-11-02T09:00:00Z'),
-  limit: 40,
-})
-
-/** The eight mocked slots folded into the days the chooser shows them under. */
-const SLOT_DAYS = groupSlotsByDay(SLOTS, BOOKING_RULES)
 
 /** One chooser day as the tests read it: its key, its two labels and its time labels. */
 type SlotDay = {
@@ -143,28 +141,6 @@ const slotAt = (day: SlotDay, index: number): BookingSlot => {
   return slot
 }
 
-/** One answer of a mocked endpoint: a status and a body. */
-type MockAnswer = { status: number; body: unknown }
-
-/** A booking answer may be given outright, computed per call, or held until the test releases it. */
-type MockAnswerSource = MockAnswer | (() => MockAnswer) | Promise<MockAnswer>
-
-/** Every call the page makes to the three endpoints. */
-type RecordedCalls = {
-  slotsCalls: number
-  bookingCalls: { readonly body: unknown }[]
-  assistantCalls: { readonly body: unknown }[]
-}
-
-/** Answers the visitor gives to the flow, in fictional values. */
-const ANSWERS = {
-  need: 'Automatiser mes devis',
-  firstName: 'Camille',
-  lastName: 'Test',
-  email: 'camille.test@example.fr',
-  phone: '0601020304',
-} as const
-
 /** Where the screenshots for Mel land when `QA_BOOKING_SCREENSHOTS` is set. */
 const SHOT_DIR = process.env.QA_BOOKING_SCREENSHOTS_DIR ?? '.orchestration/reports/qa/screenshots-18'
 
@@ -176,22 +152,6 @@ const SHOT_VIEWPORTS = [375, 1280] as const
 
 /** The assistant section, which holds the conversation and the reservation flow. */
 const assistantSection = (page: Page): Locator => page.locator(`section#${SECTION_IDS.agent}`)
-
-/** The flow region, named by the locale like the chip that opens it (`BookingFlow.tsx`). */
-const bookingRegion = (page: Page): Locator => page.getByRole('region', { name: chatbot.suggestions.book })
-
-/** One time button of the slot step's chooser, named by its start instant (`SlotChooser.tsx`). */
-const slotChip = (page: Page): Locator => bookingRegion(page).locator('[data-booking-slot]')
-
-/** The chooser's day row, named by the locale like the manage page (`SlotChooser.tsx`). */
-const dayRow = (page: Page): Locator =>
-  bookingRegion(page).getByRole('group', { name: chatbot.booking.slots.dayGroupLabel })
-
-/** The times of one day, whose accessible name carries that day's long label (`SlotChooser.tsx`). */
-const timeRow = (page: Page, day: SlotDay): Locator =>
-  bookingRegion(page).getByRole('group', {
-    name: interpolate(chatbot.booking.slots.timeGroupLabel, { day: day.long }),
-  })
 
 /** Reads one grouped day of the mocked slots, failing loudly when the fixture spans fewer days. */
 const slotDayAt = (index: number): SlotDay => {
@@ -221,71 +181,6 @@ const conversationNotice = (page: Page): Locator => assistantSection(page).getBy
 const flowLines = (page: Page): Locator =>
   bookingRegion(page).locator('[data-booking-transcript] > li:not([data-booking-typing])')
 
-/**
- * Mocks the two booking endpoints (the flow never reaches Google or Baserow this way) and records
- * the assistant endpoint, which the flow must never call. The `slots` and `booking` answers accept
- * a value, a function returning one, or a promise held until the test releases it, so a test can
- * replay a failure, an empty list, or freeze a confirmation in flight.
- */
-const mockBooking = async (
-  page: Page,
-  answer: {
-    slots: MockAnswerSource
-    booking: MockAnswerSource
-  },
-): Promise<RecordedCalls> => {
-  const calls: RecordedCalls = { slotsCalls: 0, bookingCalls: [], assistantCalls: [] }
-  const resolve = async (given: MockAnswerSource): Promise<MockAnswer> => {
-    if (given instanceof Promise) return given
-    if (typeof given === 'function') return given()
-    return given
-  }
-
-  await page.route('**/api/booking/slots', async (route: Route) => {
-    calls.slotsCalls += 1
-    const given = await resolve(answer.slots)
-    await route.fulfill({
-      status: given.status,
-      contentType: 'application/json',
-      body: JSON.stringify(given.body),
-    })
-  })
-
-  await page.route('**/api/booking', async (route: Route) => {
-    calls.bookingCalls = [...calls.bookingCalls, { body: await route.request().postDataJSON() }]
-    const given = await resolve(answer.booking)
-    await route.fulfill({
-      status: given.status,
-      contentType: 'application/json',
-      body: JSON.stringify(given.body),
-    })
-  })
-
-  await page.route('**/api/assistant', async (route: Route) => {
-    calls.assistantCalls = [...calls.assistantCalls, { body: await route.request().postDataJSON() }]
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ answer: 'Réponse du modèle.' }),
-    })
-  })
-
-  return calls
-}
-
-/** The happy-path mocks: 8 slots, one booking. */
-const mockHappyPath = async (page: Page): Promise<RecordedCalls> =>
-  mockBooking(page, {
-    slots: () => ({ status: 200, body: { slots: SLOTS } }),
-    booking: () => ({ status: 200, body: { booked: true } }),
-  })
-
-/**
- * The consent message as it renders: its privacy-policy placeholder is replaced by the words its
- * inline link carries, so an assertion compares what a visitor reads, not the raw template.
- */
-const CONSENT_MESSAGE = chatbot.consent.message.replace('{privacyPolicyLink}', chatbot.consent.link.inlineLabel)
-
 /** Opens the recap's single edit link and picks one answer to change, by its row label. */
 const editAnswer = async (page: Page, label: string): Promise<void> => {
   await bookingRegion(page).getByRole('button', { name: chatbot.booking.recap.edit }).click()
@@ -300,24 +195,24 @@ const acceptConsent = async (page: Page): Promise<void> => {
 /** Types the need and sends it, waiting for the mocked slots to arrive. */
 const answerNeed = async (page: Page): Promise<void> => {
   await page.getByLabel(chatbot.booking.steps.need.field).fill(ANSWERS.need)
-  await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+  await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
   await expect(slotChip(page).first()).toBeVisible()
 }
 
 /** Answers the identity questions from the first name up to the recap, with the slot already picked. */
 const answerIdentityFields = async (page: Page): Promise<void> => {
   await page.getByLabel(chatbot.booking.steps.firstName.field).fill(ANSWERS.firstName)
-  await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+  await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
   await page.getByLabel(chatbot.booking.steps.lastName.field).fill(ANSWERS.lastName)
-  await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+  await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
   await page.getByLabel(chatbot.booking.steps.email.field).fill(ANSWERS.email)
-  await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+  await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
   // The phone is answered so the walk meets an answered optional question; a skipped one now has
   // no recap row either, but the «Modifier une réponse» chooser offers it all the same.
   await page.getByLabel(chatbot.booking.steps.phone.field).fill(ANSWERS.phone)
-  await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
-  await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-  await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+  await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
+  await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+  await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
   await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
 }
 
@@ -451,7 +346,7 @@ test.describe('booking flow: regressions Mel found', () => {
     expect(flowTexts.some((text) => text.includes(ANSWERS.need))).toBe(false)
     await expect(conversationList(page)).not.toContainText(ANSWERS.need)
 
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
 
     await expect(flowLines(page).last()).toContainText(ANSWERS.need)
     expect(calls.assistantCalls).toEqual([])
@@ -473,7 +368,7 @@ test.describe('booking flow: regressions Mel found', () => {
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.firstName.question)
 
     await page.getByLabel(chatbot.booking.steps.need.field).fill(ANSWERS.need)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(slotChip(page).first()).toBeVisible()
     await expect(bookingRegion(page)).toContainText(chatbot.booking.steps.slot.question)
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.firstName.question)
@@ -483,31 +378,31 @@ test.describe('booking flow: regressions Mel found', () => {
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.lastName.question)
 
     await page.getByLabel(chatbot.booking.steps.firstName.field).fill(ANSWERS.firstName)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(page.getByLabel(chatbot.booking.steps.lastName.field)).toBeVisible()
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.email.question)
 
     await page.getByLabel(chatbot.booking.steps.lastName.field).fill(ANSWERS.lastName)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(page.getByLabel(chatbot.booking.steps.email.field)).toBeVisible()
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.phone.question)
 
     await page.getByLabel(chatbot.booking.steps.email.field).fill(ANSWERS.email)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(page.getByLabel(chatbot.booking.steps.phone.field)).toBeVisible()
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.structure.question)
 
     await page.getByLabel(chatbot.booking.steps.phone.field).fill(ANSWERS.phone)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
-    await expect(bookingRegion(page).getByRole('button', { name: 'PME' })).toBeVisible()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
+    await expect(bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION })).toBeVisible()
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.role.question)
-    await expect(bookingRegion(page).getByRole('button', { name: 'Dirigeant' })).toHaveCount(0)
+    await expect(bookingRegion(page).getByRole('button', { name: ROLE_OPTION })).toHaveCount(0)
 
-    await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-    await expect(bookingRegion(page).getByRole('button', { name: 'Dirigeant' })).toBeVisible()
+    await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+    await expect(bookingRegion(page).getByRole('button', { name: ROLE_OPTION })).toBeVisible()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toHaveCount(0)
 
-    await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+    await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
     expect(calls.bookingCalls).toEqual([])
   })
@@ -631,7 +526,7 @@ test.describe('booking flow: pacing', () => {
 
     // The visitor's answer lands without a pause, then the indicator covers the assistant's question.
     await page.getByLabel(chatbot.booking.steps.need.field).fill(ANSWERS.need)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await page.clock.fastForward(1)
     await expect(flowLines(page).last()).toContainText(ANSWERS.need)
     await expect(bookingRegion(page).locator('[data-booking-typing]')).toBeVisible()
@@ -781,7 +676,7 @@ test.describe('booking flow: pacing', () => {
 
       const preNeed = await page.evaluate(() => window.scrollY)
       await page.getByLabel(chatbot.booking.steps.need.field).fill(ANSWERS.need)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await expect(slotChip(page).first()).toBeVisible()
       await assertFollow(slotChip(page).first())
       await assertScrollMoved(preNeed)
@@ -796,30 +691,30 @@ test.describe('booking flow: pacing', () => {
       await assertScrollMoved(preChip)
 
       await page.getByLabel(chatbot.booking.steps.firstName.field).fill(ANSWERS.firstName)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await expect(page.getByLabel(chatbot.booking.steps.lastName.field)).toBeVisible()
       await assertFollow(page.getByLabel(chatbot.booking.steps.lastName.field))
 
       await page.getByLabel(chatbot.booking.steps.lastName.field).fill(ANSWERS.lastName)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await expect(page.getByLabel(chatbot.booking.steps.email.field)).toBeVisible()
       await assertFollow(page.getByLabel(chatbot.booking.steps.email.field))
 
       await page.getByLabel(chatbot.booking.steps.email.field).fill(ANSWERS.email)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await expect(page.getByLabel(chatbot.booking.steps.phone.field)).toBeVisible()
       await assertFollow(page.getByLabel(chatbot.booking.steps.phone.field))
 
       await page.getByLabel(chatbot.booking.steps.phone.field).fill(ANSWERS.phone)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
-      await expect(bookingRegion(page).getByRole('button', { name: 'PME' })).toBeVisible()
-      await assertFollow(bookingRegion(page).getByRole('button', { name: 'PME' }))
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
+      await expect(bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION })).toBeVisible()
+      await assertFollow(bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }))
 
-      await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-      await expect(bookingRegion(page).getByRole('button', { name: 'Dirigeant' })).toBeVisible()
-      await assertFollow(bookingRegion(page).getByRole('button', { name: 'Dirigeant' }))
+      await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+      await expect(bookingRegion(page).getByRole('button', { name: ROLE_OPTION })).toBeVisible()
+      await assertFollow(bookingRegion(page).getByRole('button', { name: ROLE_OPTION }))
 
-      await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+      await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
       await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
       await assertFollow(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title }))
 
@@ -910,10 +805,10 @@ test.describe('booking flow: keyboard-only walk', () => {
 
     // Chip steps: the container takes focus, Tab reaches the first option.
     await expect(bookingRegion(page)).toBeFocused()
-    await tabUntilFocused(page, bookingRegion(page).getByRole('button', { name: 'PME' }))
+    await tabUntilFocused(page, bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }))
     await page.keyboard.press('Enter')
     await expect(bookingRegion(page)).toBeFocused()
-    await tabUntilFocused(page, bookingRegion(page).getByRole('button', { name: 'Dirigeant' }))
+    await tabUntilFocused(page, bookingRegion(page).getByRole('button', { name: ROLE_OPTION }))
     await page.keyboard.press('Enter')
 
     // Recap: Tab reaches the confirm button, Enter sends the booking.
@@ -1011,7 +906,7 @@ test.describe('booking flow: assistant privacy', () => {
     await bookingRegion(page).getByRole('button', { name: chatbot.booking.success.restart }).click()
     await expect(composer(page)).toBeVisible()
     await composer(page).fill('Comment se passe un projet ?')
-    await assistantSection(page).getByRole('button', { name: 'Envoyer' }).click()
+    await assistantSection(page).getByRole('button', { name: chatbot.input.send }).click()
 
     // The model saw the question and its history, never an answer of the flow.
     expect(calls.assistantCalls).toHaveLength(1)
@@ -1025,11 +920,7 @@ test.describe('booking flow: assistant privacy', () => {
 
   test('no third-party request fires in the browser during the whole flow', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    const external: string[] = []
-    page.on('request', (request) => {
-      const host = new URL(request.url()).hostname
-      if (host !== 'localhost' && !host.startsWith('127.')) external.push(request.url())
-    })
+    const external = recordExternalRequests(page)
 
     await page.goto('/preview')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
@@ -1067,7 +958,7 @@ test.describe('booking flow: slot and booking states', () => {
     await expect(firstDay).toHaveAttribute('aria-pressed', 'true')
     await expect(secondDay).toHaveAttribute('aria-pressed', 'false')
 
-    const firstTimes = timeRow(page, FIRST_DAY)
+    const firstTimes = timeRowOf(page, FIRST_DAY)
     await expect(firstTimes).toBeVisible()
     await expect(firstTimes.getByRole('button', { name: timeLabelOf(FIRST_DAY, 0) })).toBeVisible()
     await expect(slotChip(page)).toHaveCount(FIRST_DAY.times.length)
@@ -1080,8 +971,8 @@ test.describe('booking flow: slot and booking states', () => {
     await secondDay.click()
     await expect(secondDay).toHaveAttribute('aria-pressed', 'true')
     await expect(firstDay).toHaveAttribute('aria-pressed', 'false')
-    await expect(timeRow(page, FIRST_DAY)).toHaveCount(0)
-    const secondTimes = timeRow(page, SECOND_DAY)
+    await expect(timeRowOf(page, FIRST_DAY)).toHaveCount(0)
+    const secondTimes = timeRowOf(page, SECOND_DAY)
     await expect(secondTimes).toBeVisible()
     await expect(secondTimes.getByRole('button', { name: timeLabelOf(SECOND_DAY, 0) })).toBeVisible()
     await expect(slotChip(page)).toHaveCount(SECOND_DAY.times.length)
@@ -1101,7 +992,7 @@ test.describe('booking flow: slot and booking states', () => {
 
     // One tap on a time of the preselected day: the flow moves on to the identity steps at once,
     // and the picked slot becomes the visitor's own line on the `aria-live` transcript.
-    const picked = timeRow(page, FIRST_DAY).getByRole('button', { name: timeLabelOf(FIRST_DAY, 1) })
+    const picked = timeRowOf(page, FIRST_DAY).getByRole('button', { name: timeLabelOf(FIRST_DAY, 1) })
     await picked.click()
     await expect(page.getByLabel(chatbot.booking.steps.firstName.field)).toBeVisible()
     // The picked slot is announced on the `aria-live` transcript as the visitor's own line — it is
@@ -1133,7 +1024,7 @@ test.describe('booking flow: slot and booking states', () => {
     await acceptConsent(page)
     // The need is submitted without waiting for the chooser: the horizon is empty by design here.
     await page.getByLabel(chatbot.booking.steps.need.field).fill(ANSWERS.need)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
 
     // The empty horizon is its own state, whose `{contactPageLink}` renders as the contact link,
     // and the chooser is not rendered at all.
@@ -1156,7 +1047,7 @@ test.describe('booking flow: slot and booking states', () => {
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await page.getByLabel(chatbot.booking.steps.need.field).fill(ANSWERS.need)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
 
     await expect(bookingRegion(page)).toContainText(filled(chatbot.booking.slots.unavailable))
     await expect(slotChip(page)).toHaveCount(0)
@@ -1185,7 +1076,7 @@ test.describe('booking flow: slot and booking states', () => {
 
     // The visitor picks the first time of the preselected day and confirms; the slot was taken
     // meanwhile, so the confirmation loses with the slot-taken answer.
-    await timeRow(page, FIRST_DAY)
+    await timeRowOf(page, FIRST_DAY)
       .getByRole('button', { name: timeLabelOf(FIRST_DAY, 0) })
       .click()
     await answerIdentityFields(page)
@@ -1196,7 +1087,7 @@ test.describe('booking flow: slot and booking states', () => {
 
     // A fresh list is loaded again, and it starts again on its (emptier) first day: the taken time
     // is gone, the day opens on its next one, with one time fewer than before.
-    const freshTimes = timeRow(page, FIRST_DAY)
+    const freshTimes = timeRowOf(page, FIRST_DAY)
     await expect(freshTimes).toBeVisible()
     await expect(freshTimes.getByRole('button', { name: timeLabelOf(FIRST_DAY, 0) })).toHaveCount(0)
     await expect(freshTimes.getByRole('button', { name: timeLabelOf(FIRST_DAY, 1) })).toBeVisible()
@@ -1242,30 +1133,30 @@ test.describe('booking flow: slot and booking states', () => {
 
     const email = page.getByLabel(chatbot.booking.steps.email.field)
     await email.fill('camille.test@example')
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page)).toContainText(chatbot.booking.steps.email.error)
     await expect(email).toHaveAttribute('aria-invalid', 'true')
 
     // A valid e-mail returns to the recap: changing one answer never walks the rest of the flow
     // again, and the phone is reached the same way, where its own error reports in place.
     await email.fill(ANSWERS.email)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
     await editAnswer(page, chatbot.booking.steps.phone.field)
     const phone = page.getByLabel(chatbot.booking.steps.phone.field)
     await phone.fill('abc')
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page)).toContainText(chatbot.booking.steps.phone.error)
 
     // Nine digits, the length the old rule still let through, is refused like the short ones: the
     // recap stays out of reach until the number is a real one, and a valid number returns to it.
     await phone.fill('601020304')
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page)).toContainText(chatbot.booking.steps.phone.error)
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toHaveCount(0)
 
     await phone.fill('06 01 02 03 04')
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
 
     expect(calls.bookingCalls).toEqual([])
@@ -1284,7 +1175,7 @@ test.describe('booking flow: slot and booking states', () => {
       [chatbot.booking.steps.email.field, ANSWERS.email],
     ] as const) {
       await page.getByLabel(label).fill(value)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     }
 
     // The phone step of the normal walk: eight and nine digits both report in place, and neither
@@ -1292,17 +1183,17 @@ test.describe('booking flow: slot and booking states', () => {
     const phone = page.getByLabel(chatbot.booking.steps.phone.field)
     for (const short of ['06010203', '601020304']) {
       await phone.fill(short)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await expect(bookingRegion(page)).toContainText(chatbot.booking.steps.phone.error)
       await expect(phone).toHaveAttribute('aria-invalid', 'true')
-      await expect(bookingRegion(page).getByRole('button', { name: 'PME' })).toHaveCount(0)
+      await expect(bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION })).toHaveCount(0)
     }
 
     // A valid number moves on, and the recap keeps it.
     await phone.fill('06 01 02 03 04')
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
-    await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-    await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
+    await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+    await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
     await expect(bookingRegion(page)).toContainText('06 01 02 03 04')
     expect(calls.bookingCalls).toEqual([])
@@ -1328,7 +1219,7 @@ test.describe('booking flow: slot and booking states', () => {
     // Correcting the value clears the error, and submitting then returns to the recap.
     await phone.fill('06 01 02 03 04')
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.phone.error)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
   })
 
@@ -1354,7 +1245,7 @@ test.describe('booking flow: slot and booking states', () => {
     // Correcting the value clears the error, and submitting then returns to the recap.
     await email.fill(ANSWERS.email)
     await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.email.error)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
   })
 
@@ -1375,7 +1266,7 @@ test.describe('booking flow: slot and booking states', () => {
         [chatbot.booking.steps.lastName.field, ANSWERS.lastName],
       ] as const) {
         await page.getByLabel(label).fill(value)
-        await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+        await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       }
 
       // Leaving the field with the keyboard reports the address, and only reports it.
@@ -1419,7 +1310,7 @@ test.describe('booking flow: slot and booking states', () => {
         [chatbot.booking.steps.email.field, ANSWERS.email],
       ] as const) {
         await page.getByLabel(label).fill(value)
-        await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+        await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       }
 
       const phone = page.getByLabel(chatbot.booking.steps.phone.field)
@@ -1430,7 +1321,7 @@ test.describe('booking flow: slot and booking states', () => {
       await page.keyboard.press('Tab')
       await expect(bookingRegion(page)).toContainText(chatbot.booking.steps.phone.error)
       await expect(phone).toHaveAttribute('aria-invalid', 'true')
-      await expect(bookingRegion(page).getByRole('button', { name: 'PME' })).toHaveCount(0)
+      await expect(bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION })).toHaveCount(0)
 
       // The real pointer case: the field holds the refused number and has the focus, so the click on
       // the skip blurs it first, the error line lands under the input row, and the same click still
@@ -1440,7 +1331,7 @@ test.describe('booking flow: slot and booking states', () => {
       const aimed = await skip.boundingBox()
       await page.mouse.click((aimed?.x ?? 0) + (aimed?.width ?? 0) / 2, (aimed?.y ?? 0) + (aimed?.height ?? 0) / 2)
 
-      await expect(bookingRegion(page).getByRole('button', { name: 'PME' })).toBeVisible()
+      await expect(bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION })).toBeVisible()
       await expect(bookingRegion(page)).not.toContainText(chatbot.booking.steps.phone.error)
     })
   }
@@ -1463,13 +1354,20 @@ test.describe('booking flow: slot and booking states', () => {
     // again, and the answers already given stay on their rows.
     const changed = 'camille.modifiee@example.fr'
     await email.fill(changed)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
     await expect(page.getByLabel(chatbot.booking.steps.phone.field)).toHaveCount(0)
 
     const recap = bookingRegion(page)
     await expect(recap).toContainText(changed)
-    for (const kept of [ANSWERS.need, ANSWERS.firstName, ANSWERS.lastName, ANSWERS.phone, 'PME', 'Dirigeant']) {
+    for (const kept of [
+      ANSWERS.need,
+      ANSWERS.firstName,
+      ANSWERS.lastName,
+      ANSWERS.phone,
+      STRUCTURE_OPTION,
+      ROLE_OPTION,
+    ]) {
       await expect(recap, `the recap keeps "${kept}"`).toContainText(kept)
     }
     expect(calls.bookingCalls).toEqual([])
@@ -1887,11 +1785,11 @@ test.describe('booking flow: spacing on the section rhythm (Mel)', () => {
       // Email step: the text-field gap and the input row padding.
       await slotChip(page).first().click()
       await page.getByLabel(chatbot.booking.steps.firstName.field).fill(ANSWERS.firstName)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await page.getByLabel(chatbot.booking.steps.lastName.field).fill(ANSWERS.lastName)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await page.getByLabel(chatbot.booking.steps.email.field).fill(ANSWERS.email)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       // The read lands on the phone step, whose field carries the same text-field spacing.
       const emailSpacing = await readFlowSpacing(page, bookingRegion(page), {
         question: chatbot.booking.steps.phone.question,
@@ -1900,9 +1798,9 @@ test.describe('booking flow: spacing on the section rhythm (Mel)', () => {
 
       // Recap step: the recap gap and the recap rows.
       await page.getByLabel(chatbot.booking.steps.phone.field).fill('0601020304')
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
-      await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-      await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
+      await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+      await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
       const recapSpacing = await readFlowSpacing(page, bookingRegion(page), {
         question: chatbot.booking.recap.title,
         control: bookingRegion(page).getByRole('button', { name: chatbot.booking.recap.confirm }),
@@ -1973,15 +1871,15 @@ test.describe('booking flow: spacing on the section rhythm (Mel)', () => {
         page.getByLabel(chatbot.booking.steps.firstName.field),
       )
       await page.getByLabel(chatbot.booking.steps.firstName.field).fill(ANSWERS.firstName)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await page.getByLabel(chatbot.booking.steps.lastName.field).fill(ANSWERS.lastName)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await page.getByLabel(chatbot.booking.steps.email.field).fill(ANSWERS.email)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
       await page.getByLabel(chatbot.booking.steps.phone.field).fill(ANSWERS.phone)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
-      await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-      await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
+      await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+      await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
       await save(
         'recap',
         chatbot.booking.recap.title,
@@ -2022,11 +1920,11 @@ test.describe('booking flow: spacing on the section rhythm (Mel)', () => {
       [chatbot.booking.steps.email.field, ANSWERS.email],
     ] as const) {
       await page.getByLabel(label).fill(value)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     }
     await bookingRegion(page).getByRole('button', { name: chatbot.booking.steps.skip }).click()
-    await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-    await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+    await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+    await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
     await expect(bookingRegion(page)).not.toContainText(ANSWERS.phone)
     await bookingRegion(page).getByRole('button', { name: chatbot.booking.recap.edit }).click()
@@ -2135,12 +2033,12 @@ test.describe("booking flow: Mel's review of the consent, the chips, the recap a
       [chatbot.booking.steps.email.field, ANSWERS.email],
     ] as const) {
       await page.getByLabel(label).fill(value)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     }
 
     // 5: the optional step's skip link sits in the field's own row, before the send button.
     const skip = bookingRegion(page).getByRole('button', { name: chatbot.booking.steps.skip })
-    const send = bookingRegion(page).getByRole('button', { name: 'Envoyer' })
+    const send = bookingRegion(page).getByRole('button', { name: chatbot.input.send })
     await expect(skip).toBeVisible()
     const [skipBox, sendBox, regionBox] = await Promise.all([
       skip.boundingBox(),
@@ -2167,15 +2065,15 @@ test.describe("booking flow: Mel's review of the consent, the chips, the recap a
     // full list of that day's times are back, with no paging control left to place (the proposal's
     // «voir plus de créneaux» key no longer exists to render).
     await skip.click()
-    await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-    await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+    await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+    await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
 
     await editAnswer(page, chatbot.booking.steps.slot.field)
     const reopenedDays = dayRow(page)
     await expect(reopenedDays.getByRole('button', { name: FIRST_DAY.short })).toHaveAttribute('aria-pressed', 'true')
     await expect(slotChip(page)).toHaveCount(FIRST_DAY.times.length)
-    await expect(timeRow(page, FIRST_DAY).getByRole('button', { name: timeLabelOf(FIRST_DAY, 0) })).toBeVisible()
+    await expect(timeRowOf(page, FIRST_DAY).getByRole('button', { name: timeLabelOf(FIRST_DAY, 0) })).toBeVisible()
     expect(calls.bookingCalls).toEqual([])
   })
 
@@ -2278,11 +2176,11 @@ test.describe('booking flow: the edit chooser, keyboard only', () => {
       [chatbot.booking.steps.email.field, ANSWERS.email],
     ] as const) {
       await page.getByLabel(label).fill(value)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     }
     await bookingRegion(page).getByRole('button', { name: chatbot.booking.steps.skip }).click()
-    await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-    await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+    await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+    await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
     return calls
   }
@@ -2308,7 +2206,7 @@ test.describe('booking flow: the edit chooser, keyboard only', () => {
     await expect(email).toHaveValue(ANSWERS.email)
 
     // Submitting the unchanged value comes back to the recap with everything intact.
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
   })
 
@@ -2360,11 +2258,11 @@ test.describe('booking flow: the recap edit chooser across the md breakpoint', (
       [chatbot.booking.steps.email.field, ANSWERS.email],
     ] as const) {
       await page.getByLabel(label).fill(value)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     }
     await bookingRegion(page).getByRole('button', { name: chatbot.booking.steps.skip }).click()
-    await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-    await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+    await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+    await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
     return calls
   }
@@ -2458,7 +2356,7 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
     const EDITED = {
       need: 'Automatiser la facturation',
       firstName: 'Léa',
-      structure: 'Association',
+      structure: chatbot.booking.steps.structure.options[3],
     } as const
     const calls = await mockHappyPath(page)
 
@@ -2473,12 +2371,12 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
       [chatbot.booking.steps.email.field, ANSWERS.email],
     ] as const) {
       await page.getByLabel(label).fill(value)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     }
     // The phone is skipped: the walk challenges the recap and the body with one absent answer.
     await bookingRegion(page).getByRole('button', { name: chatbot.booking.steps.skip }).click()
-    await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-    await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+    await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+    await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
 
     const edit = async (label: string, redo: () => Promise<void>): Promise<void> => {
@@ -2492,14 +2390,14 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
     // One edit per answer type: a text answer, the slot, a name, and an optional chip answer.
     await edit('need', async () => {
       await page.getByLabel(chatbot.booking.steps.need.field).fill(EDITED.need)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     })
     await edit('slot', async () => {
       await slotChip(page).nth(1).click()
     })
     await edit('firstName', async () => {
       await page.getByLabel(chatbot.booking.steps.firstName.field).fill(EDITED.firstName)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     })
     await edit('structure', async () => {
       await bookingRegion(page).getByRole('button', { name: EDITED.structure }).click()
@@ -2512,7 +2410,7 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
       ANSWERS.lastName,
       ANSWERS.email,
       EDITED.structure,
-      'Dirigeant',
+      ROLE_OPTION,
     ]) {
       await expect(recap, `the recap keeps "${kept}"`).toContainText(kept)
     }
@@ -2532,7 +2430,7 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
       lastName: ANSWERS.lastName,
       email: ANSWERS.email,
       structure: EDITED.structure,
-      role: 'Dirigeant',
+      role: ROLE_OPTION,
     })
     expect('phone' in (calls.bookingCalls[0]?.body as object), 'the skipped phone stays out of the body').toBe(false)
   })
@@ -2553,12 +2451,12 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
       [chatbot.booking.steps.email.field, ANSWERS.email],
     ] as const) {
       await page.getByLabel(label).fill(value)
-      await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+      await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     }
     // The phone is skipped: no recap row for it, and the chooser offers it anyway.
     await bookingRegion(page).getByRole('button', { name: chatbot.booking.steps.skip }).click()
-    await bookingRegion(page).getByRole('button', { name: 'PME' }).click()
-    await bookingRegion(page).getByRole('button', { name: 'Dirigeant' }).click()
+    await bookingRegion(page).getByRole('button', { name: STRUCTURE_OPTION }).click()
+    await bookingRegion(page).getByRole('button', { name: ROLE_OPTION }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
     await expect(bookingRegion(page)).not.toContainText(ANSWERS.phone)
 
@@ -2571,12 +2469,19 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
     await expect(phone).toHaveValue('')
     await expect(bookingRegion(page).getByRole('button', { name: chatbot.booking.steps.skip })).toBeVisible()
     await phone.fill(ANSWERS.phone)
-    await bookingRegion(page).getByRole('button', { name: 'Envoyer' }).click()
+    await bookingRegion(page).getByRole('button', { name: chatbot.input.send }).click()
     await expect(bookingRegion(page).getByRole('heading', { name: chatbot.booking.recap.title })).toBeVisible()
 
     const recap = bookingRegion(page)
     await expect(recap).toContainText(ANSWERS.phone)
-    for (const kept of [ANSWERS.need, ANSWERS.firstName, ANSWERS.lastName, ANSWERS.email, 'PME', 'Dirigeant']) {
+    for (const kept of [
+      ANSWERS.need,
+      ANSWERS.firstName,
+      ANSWERS.lastName,
+      ANSWERS.email,
+      STRUCTURE_OPTION,
+      ROLE_OPTION,
+    ]) {
       await expect(recap, `the recap keeps "${kept}"`).toContainText(kept)
     }
 
@@ -2592,8 +2497,8 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
       lastName: ANSWERS.lastName,
       email: ANSWERS.email,
       phone: ANSWERS.phone,
-      structure: 'PME',
-      role: 'Dirigeant',
+      structure: STRUCTURE_OPTION,
+      role: ROLE_OPTION,
     })
   })
 
@@ -2618,7 +2523,7 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
     await expect(bookingRegion(page)).not.toContainText(ANSWERS.phone)
 
     const recap = bookingRegion(page)
-    for (const kept of [ANSWERS.need, ANSWERS.firstName, ANSWERS.email, 'PME', 'Dirigeant']) {
+    for (const kept of [ANSWERS.need, ANSWERS.firstName, ANSWERS.email, STRUCTURE_OPTION, ROLE_OPTION]) {
       await expect(recap, `the recap keeps "${kept}"`).toContainText(kept)
     }
 
@@ -2632,8 +2537,8 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
       firstName: ANSWERS.firstName,
       lastName: ANSWERS.lastName,
       email: ANSWERS.email,
-      structure: 'PME',
-      role: 'Dirigeant',
+      structure: STRUCTURE_OPTION,
+      role: ROLE_OPTION,
     })
     expect('phone' in (calls.bookingCalls[0]?.body as object), 'the skipped phone stays out of the body').toBe(false)
   })
@@ -2944,7 +2849,7 @@ test.describe('booking flow: token fidelity (4a-1)', () => {
     const pickedCard = dayGroup.getByRole('button', { name: FIRST_DAY.short })
     const otherCard = dayGroup.getByRole('button', { name: SECOND_DAY.short })
     const dayNumber = pickedCard.locator('span').nth(1)
-    const timesGroup = timeRow(page, FIRST_DAY)
+    const timesGroup = timeRowOf(page, FIRST_DAY)
     const timeChip = timesGroup.getByRole('button', { name: timeLabelOf(FIRST_DAY, 0) })
     const timezoneNote = region.getByText(chatbot.booking.slots.timezoneNote)
     expect(Number.parseFloat(await styleOf(dayGroup, 'column-gap')), 'day row gap is --softn-space-2 (8px)').toBe(8)

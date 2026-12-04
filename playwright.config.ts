@@ -28,6 +28,17 @@ export default defineConfig({
     serviceWorkers: 'block',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  expect: {
+    toHaveScreenshot: {
+      // The visual suite runs only with PLAYWRIGHT_VISUAL=1, as a local opt-in — CI never runs it —
+      // inside the Playwright Docker image on linux/arm64, where the committed baselines are
+      // generated and compared. Two identical runs in that image diff 0 px on 41 of 42 snapshots;
+      // the footer shot at 375 px measured 576 pixels (0.0023 of its pixels) of sub-pixel text
+      // anti-aliasing noise between runs, so the tolerance sits just above it and absorbs that
+      // single-run wobble without masking a real layout regression.
+      maxDiffPixelRatio: 0.003,
+    },
+  },
   webServer: {
     command: webServerCommand,
     url: `http://localhost:${PORT}`,
