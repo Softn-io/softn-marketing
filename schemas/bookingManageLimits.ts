@@ -15,6 +15,17 @@ import { isRecord } from '@/lib/text/values'
 /** Bound on a manage token before it is decoded: well above the longest token the server builds. */
 export const BOOKING_MANAGE_TOKEN_MAX_LENGTH = 200
 
+/**
+ * Upper bound on one `POST /api/booking/manage` body, in bytes.
+ *
+ * The valid maximal payload — the raw-length maximum the client can send — carries a 200-character
+ * token, a short ISO slot and one of the fixed action and reason codes. `JSON.stringify` writes a
+ * control character or a lone surrogate as `\uXXXX`, so one raw code unit costs up to 6 bytes on the
+ * wire; the token then reaches 1 200 bytes and the whole body stays under 1.4 KB. 4 KiB (4 096)
+ * rounds up above that worst case, so the bound never refuses a payload the schema accepts.
+ */
+export const BOOKING_MANAGE_MAX_BODY_BYTES = 4_096
+
 /** Actions a `POST /api/booking/manage` request may carry. */
 export const BOOKING_MANAGE_ACTIONS = ['slots', 'reschedule', 'cancel'] as const
 

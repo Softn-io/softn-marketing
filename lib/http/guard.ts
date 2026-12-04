@@ -156,3 +156,23 @@ export const readJsonBody = async (request: Request, maxBytes?: number): Promise
     return { ok: false, error: 'invalid', status: 400 }
   }
 }
+
+/**
+ * Reads the JSON body of one request, refusing an oversized payload before parsing it.
+ *
+ * The pair every JSON write route shares: a cheap refusal on the declared `Content-Length` first,
+ * then the read bounded on the bytes actually received. A client that omits or lies about the
+ * length is still stopped by the second step, and a body that cannot be read or parsed is `invalid`,
+ * the same generic code the schema would have answered. The contact route splits the two steps
+ * because it reads its anti-bot signals between them; a route that does not composes them here.
+ *
+ * @param request Incoming request.
+ * @param maxBytes Largest body accepted.
+ * @returns The parsed body, or the failure to answer with.
+ */
+export const readBoundedJsonBody = async (request: Request, maxBytes: number): Promise<GuardedResult<unknown>> => {
+  // Cheap refusal first when the client declared a length; the bound below is what decides.
+  if (declaredBodyTooLarge(request, maxBytes)) return { ok: false, error: 'invalid', status: 400 }
+
+  return readJsonBody(request, maxBytes)
+}

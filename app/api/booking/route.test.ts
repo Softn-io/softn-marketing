@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { findFreeSlots } from '@/lib/booking/availability'
 import { BOOKING_RULES } from '@/lib/booking/rules'
 import { BOOKING_LEAD_FIELDS, BOOKING_LEAD_REQUIRED_FIELD_CHECKS, BOOKING_LEAD_STATUS_BOOKED } from '@/lib/booking/lead'
+import { BOOKING_MAX_BODY_BYTES } from '@/schemas/bookingLimits'
 import { POST } from './route'
 
 const calendarMock = vi.hoisted(() => ({
@@ -180,6 +181,60 @@ describe('POST /api/booking guards', () => {
     )
 
     expect(response.status).toBe(400)
+  })
+
+  it('refuses a body larger than the bound before parsing it', async () => {
+    const response = await POST(request(bookingBody({ need: 'a'.repeat(BOOKING_MAX_BODY_BYTES) })))
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid' })
+    expect(calendarMock.insertBookingEvent).not.toHaveBeenCalled()
+  })
+
+  it('bounds a chunked body with no declared length on the bytes it actually receives', async () => {
+    const oversized = JSON.stringify(bookingBody({ need: 'a'.repeat(BOOKING_MAX_BODY_BYTES) }))
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(oversized))
+        controller.close()
+      },
+    })
+    // The runtime requires `duplex` for a streamed body; the DOM type does not carry it yet.
+    const init: RequestInit & { duplex?: 'half' } = {
+      method: 'POST',
+      headers: { origin: 'http://localhost', 'content-type': 'application/json' },
+      body: stream,
+      duplex: 'half',
+    }
+    const chunked = new Request('http://localhost/api/booking', init)
+
+    const response = await POST(chunked)
+
+    expect(chunked.headers.get('content-length')).toBeNull()
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'invalid' })
+    expect(calendarMock.insertBookingEvent).not.toHaveBeenCalled()
+  })
+
+  it('accepts the largest payload the schema allows, so the bound never refuses a valid body', async () => {
+    // Lone surrogates are schema-valid and serialize to `\uXXXX` (6 bytes per code unit); the 64
+    // control characters cover the strip margin `printableText` allows before its final bound.
+    const stripMargin = '\u0001'.repeat(64)
+    const response = await POST(
+      request({
+        consent: true,
+        reference: '\uD800'.repeat(200),
+        need: stripMargin + '\uD800'.repeat(500),
+        slot: freeSlot().start,
+        firstName: stripMargin + '\uD800'.repeat(100),
+        lastName: stripMargin + '\uD800'.repeat(100),
+        email: `${'a'.repeat(242)}@example.com`,
+        phone: `+33123456789${'.'.repeat(28)}`,
+      }),
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ booked: true })
   })
 
   it('answers the rate limit with its own code', async () => {
