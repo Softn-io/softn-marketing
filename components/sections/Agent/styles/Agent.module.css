@@ -71,6 +71,18 @@
   margin-block-start: clamp(var(--softn-space-8), 4.5vw, var(--softn-space-12));
 }
 
+/*
+ * Placeholder of the lazy conversation island (see AgentConversationPlaceholder): the wrapper keeps
+ * the real chips and composer in the section's own flow (`display: contents`, so their margins and
+ * stacking stay the island's own) and reserves the island's exact box, so the late chunk mount moves
+ * nothing below the section; its content stays invisible and out of the accessibility tree until the
+ * island replaces it.
+ */
+.placeholder {
+  display: contents;
+  visibility: hidden;
+}
+
 .messages {
   display: flex;
   flex-direction: column;
