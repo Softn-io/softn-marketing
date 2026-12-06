@@ -128,11 +128,67 @@ export const declaredBodyTooLarge = (request: Request, maxBytes: number): boolea
 }
 
 /**
+ * Reads one request body, stopping the stream as soon as it passes the bound.
+ *
+ * The count is kept on the bytes actually received, and the reader is cancelled as soon as that
+ * count passes the bound, so the source stops producing and the buffered size never goes past the
+ * bound plus the chunk that crossed it. The result is UTF-8 decoded the way `Request.text()`
+ * decodes it: an invalid byte sequence becomes a replacement character, never a throw.
+ *
+ * @param request Incoming request.
+ * @param maxBytes Largest body accepted.
+ * @returns The decoded body, or `null` when the body is over the bound.
+ */
+const readBoundedBodyText = async (request: Request, maxBytes: number): Promise<string | null> => {
+  if (request.body === null) return ''
+
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let received = 0
+  let withinBound = true
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      received += value.byteLength
+      if (received > maxBytes) {
+        withinBound = false
+        break
+      }
+
+      chunks.push(value)
+    }
+  } finally {
+    if (!withinBound) {
+      // A source that rejects the cancellation does not change the answer; the refusal does not
+      // wait on its cancel algorithm.
+      void reader.cancel().catch(() => undefined)
+    }
+    reader.releaseLock()
+  }
+
+  if (!withinBound) return null
+
+  const body = new Uint8Array(received)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+
+  return new TextDecoder().decode(body)
+}
+
+/**
  * Reads the JSON body of one request, bounded when the caller names a bound.
  *
- * The bound is applied to the bytes actually received, never to the declared length alone, so a
- * client that omits or lies about `Content-Length` is still stopped. A body that cannot be read or
- * parsed is `invalid`: the caller answers the same generic code the schema would have answered.
+ * With a bound, the body is read as a stream and the read stops as soon as the bytes received pass
+ * the bound, so a client that omits or lies about `Content-Length` cannot buffer the whole body
+ * before the refusal. Decoding and parsing happen only once the whole body is within the bound. A
+ * body that cannot be read or parsed is `invalid`: the caller answers the same generic code the
+ * schema would have answered.
  *
  * @param request Incoming request.
  * @param maxBytes Largest body accepted, left out when the schema already bounds every field.
@@ -141,12 +197,14 @@ export const declaredBodyTooLarge = (request: Request, maxBytes: number): boolea
 export const readJsonBody = async (request: Request, maxBytes?: number): Promise<GuardedResult<unknown>> => {
   let raw: string
   try {
-    raw = await request.text()
+    if (maxBytes === undefined) {
+      raw = await request.text()
+    } else {
+      const bounded = await readBoundedBodyText(request, maxBytes)
+      if (bounded === null) return { ok: false, error: 'invalid', status: 400 }
+      raw = bounded
+    }
   } catch {
-    return { ok: false, error: 'invalid', status: 400 }
-  }
-
-  if (maxBytes !== undefined && Buffer.byteLength(raw, 'utf8') > maxBytes) {
     return { ok: false, error: 'invalid', status: 400 }
   }
 
