@@ -81,7 +81,7 @@ const placeTop = (id: SectionId, top: number): void => {
 
 /** Opens the page on an in-page link, the way a shared URL does. */
 const openOn = (id: SectionId): void => {
-  window.history.replaceState(null, '', `/preview#${id}`)
+  window.history.replaceState(null, '', `/#${id}`)
 }
 
 const renderNav = (sectionIds: readonly SectionId[], extraSectionIds: readonly SectionId[] = []) => {
@@ -466,10 +466,10 @@ describe('URL fragment sync', () => {
   })
 
   it('keeps the path and the query string', () => {
-    window.history.replaceState(null, '', '/preview?x=1')
+    window.history.replaceState(null, '', '/?x=1')
     renderNav(ALL)
     intersect(SECTION_IDS.faq, true)
-    expect(window.location.pathname).toBe('/preview')
+    expect(window.location.pathname).toBe('/')
     expect(window.location.search).toBe('?x=1')
     expect(window.location.hash).toBe(`#${SECTION_IDS.faq}`)
   })

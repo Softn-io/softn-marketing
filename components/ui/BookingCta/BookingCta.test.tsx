@@ -22,7 +22,7 @@ describe('BookingCta', () => {
   const listeners: Array<(event: Event) => void> = []
 
   beforeEach(() => {
-    window.history.replaceState(null, '', '/preview')
+    window.history.replaceState(null, '', '/')
   })
 
   afterEach(() => {
@@ -57,7 +57,7 @@ describe('BookingCta', () => {
   })
 
   it('scrolls the assistant section into view when the fragment already names it, without a history entry', () => {
-    window.history.replaceState(null, '', `/preview#${SECTION_IDS.agent}`)
+    window.history.replaceState(null, '', `/#${SECTION_IDS.agent}`)
     const scrollIntoView = addAssistantSection()
     const received = vi.fn()
     listen((event) => received((event as CustomEvent<AssistantIntentDetail>).detail))
@@ -99,7 +99,7 @@ describe('BookingCta', () => {
   })
 
   it('leaves a modified click to the browser, whatever the fragment names', () => {
-    window.history.replaceState(null, '', `/preview#${SECTION_IDS.agent}`)
+    window.history.replaceState(null, '', `/#${SECTION_IDS.agent}`)
     const scrollIntoView = addAssistantSection()
     const received = vi.fn()
     listen(() => received())

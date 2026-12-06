@@ -10,7 +10,7 @@
  * for the rest of the page's life. The loader writes no storage key of its own. It reads the stored
  * record on every send, so a withdrawal also stops the tracker at once and silences the recorder
  * best-effort, without waiting for the next page load. Nothing is injected on the booking manage
- * page (its token would be sent to Umami) nor on the preview page.
+ * page (its token would be sent to Umami).
  */
 
 import { consentStore } from '@/lib/consent'
@@ -30,9 +30,6 @@ const BEFORE_SEND_HANDLER_NAME = '__umamiBeforeSend'
  * together, so a rename fails the suite instead of silently starting to track the token page.
  */
 const MANAGE_PATH = '/rendez-vous'
-
-/** Path of the gated preview page. */
-const PREVIEW_PATH = '/preview'
 
 /** Payload shape the tracker hands to the `before-send` hook; only `url` is read here. */
 export type UmamiPayload = Record<string, unknown>
@@ -76,17 +73,13 @@ declare global {
 }
 
 /**
- * Routes whose URL must never reach Umami: the booking manage page carries its token in the path,
- * and the gated preview page must stay out of the measurement.
+ * Routes whose URL must never reach Umami: the booking manage page carries its token in the path.
  *
  * @param pathname Path of the page, as `window.location.pathname` exposes it.
  * @returns `true` when neither script may load nor report from that path.
  */
 export const isUmamiExcludedPath = (pathname: string): boolean =>
-  pathname === PREVIEW_PATH ||
-  pathname === `${PREVIEW_PATH}/` ||
-  pathname === MANAGE_PATH ||
-  pathname.startsWith(`${MANAGE_PATH}/`)
+  pathname === MANAGE_PATH || pathname.startsWith(`${MANAGE_PATH}/`)
 
 /**
  * Whether a URL reported by the tracker points at an excluded path.
@@ -168,6 +161,8 @@ export const createUmamiInjector = (env: UmamiEnvironment): UmamiInjector => {
     tracker.dataset['websiteId'] = UMAMI_WEBSITE_ID
     tracker.dataset['hostUrl'] = UMAMI_HOST_URL
     tracker.dataset['beforeSend'] = BEFORE_SEND_HANDLER_NAME
+    // Read since Umami 2.11: with this present the tracker leaves the query string out of its payload.
+    tracker.dataset['excludeSearch'] = 'true'
     tracker.addEventListener('load', guardRecorder)
     env.document.head.append(tracker)
 
@@ -192,7 +187,7 @@ let installed = false
  * Injects the tracker and the recorder through the consent gate's loader contract.
  *
  * Idempotent: the first call injects, later calls do nothing. Nothing is injected on an excluded
- * path, so the booking manage page and the preview page never load Umami.
+ * path, so the booking manage page never loads Umami.
  */
 export const installUmami = (): void => {
   if (installed) return

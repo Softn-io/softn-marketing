@@ -15,10 +15,10 @@ const THEME_SCRIPT_HASH = cspHashSourceOf(themeInitScript)
  * Mirrors `config.matcher` (same routes, exact case) and must change with it.
  *
  * The platform matcher is case-insensitive (Vercel), while `next start` matches case-sensitively:
- * without this guard `/PREVIEW` would receive `'strict-dynamic'` while the static not-found page it
- * renders carries no nonce, so every script of that page would be blocked.
+ * without this guard `/RENDEZ-VOUS/abc` would receive `'strict-dynamic'` while the static not-found
+ * page it renders carries no nonce, so every script of that page would be blocked.
  */
-const isNonceRoute = (pathname: string): boolean => pathname === '/preview' || /^\/rendez-vous\/[^/]+$/.test(pathname)
+const isNonceRoute = (pathname: string): boolean => /^\/rendez-vous\/[^/]+$/.test(pathname)
 
 /**
  * Sets a per-request nonce Content-Security-Policy on the routes that are dynamically rendered:
@@ -58,13 +58,6 @@ export const proxy = (request: NextRequest): NextResponse => {
  */
 export const config = {
   matcher: [
-    {
-      source: '/preview',
-      missing: [
-        { type: 'header', key: 'next-router-prefetch' },
-        { type: 'header', key: 'purpose', value: 'prefetch' },
-      ],
-    },
     {
       source: '/rendez-vous/:token',
       missing: [
