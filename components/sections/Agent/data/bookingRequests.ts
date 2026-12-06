@@ -6,6 +6,7 @@
  * instead of throwing, so an abort and a failure are decided by the caller that knows the state.
  */
 
+import { isFramed } from '@/lib/browser/framing'
 import type { BookingSlot } from '@/lib/booking/availability'
 import {
   BOOKING_HONEYPOT_FIELD,
@@ -41,11 +42,14 @@ export type BookingRequestBody = {
  * Reads the free slots from the availability endpoint.
  *
  * Never throws: a refused answer, a malformed body and a network failure all come back as a value.
+ * A framed document is refused before the fetch, whatever called this.
  *
  * @param signal Abort signal of the caller, so a superseded read stops its work.
  * @returns The free slots, or the failure to map to locale copy.
  */
 export const readBookingSlots = async (signal: AbortSignal): Promise<BookingSlotsResult> => {
+  if (isFramed()) return { ok: false, error: 'slots-unavailable' }
+
   try {
     const response = await fetch('/api/booking/slots', { signal })
     const payload: unknown = response.ok ? await response.json().catch(() => null) : null
@@ -95,13 +99,16 @@ export const bookingRequestBody = (
  * Sends the booking.
  *
  * Never throws: the success is confirmed by the guard, and every other answer comes back as the code
- * the UI maps to its own copy. A network failure is its own code, never a silent success.
+ * the UI maps to its own copy. A network failure is its own code, never a silent success. A framed
+ * document is refused before the fetch, so a programmatic submit cannot book from a framed page.
  *
  * @param body Booking payload, as {@link bookingRequestBody} built it.
  * @param signal Abort signal of the caller, so a request in flight dies with the flow.
  * @returns The sent confirmation, or the failure to map to locale copy.
  */
 export const sendBooking = async (body: BookingRequestBody, signal: AbortSignal): Promise<BookingRequestResult> => {
+  if (isFramed()) return { ok: false, error: 'unavailable' }
+
   try {
     const response = await fetch('/api/booking', {
       method: 'POST',

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isFramed } from '@/lib/browser/framing'
 import {
   ASSISTANT_HISTORY_MAX_MESSAGES,
   ASSISTANT_QUESTION_MAX_LENGTH,
@@ -55,10 +56,10 @@ const EMPTY_QUESTION = ''
  * Owns the assistant conversation: messages, request state, bounded history and retry.
  *
  * The hook never throws and never logs. A failed request keeps the visitor's question in the
- * conversation and exposes an error code, so the UI can show locale copy and offer a retry. The
- * state holds conversation turns only — the welcome exchange is site copy, rendered by
- * `AgentMessageList` — and the history sent to the server is the last
- * {@link ASSISTANT_HISTORY_MAX_MESSAGES} of them.
+ * conversation and exposes an error code, so the UI can show locale copy and offer a retry. A framed
+ * document is refused before anything is sent. The state holds conversation turns only — the welcome
+ * exchange is site copy, rendered by `AgentMessageList` — and the history sent to the server is the
+ * last {@link ASSISTANT_HISTORY_MAX_MESSAGES} of them.
  *
  * @returns The conversation state and its actions.
  */
@@ -80,6 +81,9 @@ export const useAssistantConversation = (): AssistantConversation => {
   )
 
   const runRequest = useCallback(async (pending: PendingRequest): Promise<void> => {
+    // A framed document never reaches the assistant, whatever triggered the request.
+    if (isFramed()) return
+
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
@@ -122,6 +126,10 @@ export const useAssistantConversation = (): AssistantConversation => {
 
   const ask = useCallback(
     (rawQuestion: string): void => {
+      // A framed page is inert: the guard runs before any state change, so a question that cannot
+      // leave adds no visitor turn and clears no composer.
+      if (isFramed()) return
+
       const trimmed = rawQuestion.trim()
       if (trimmed === '' || trimmed.length > ASSISTANT_QUESTION_MAX_LENGTH || sendingRef.current) return
 
@@ -144,6 +152,8 @@ export const useAssistantConversation = (): AssistantConversation => {
   )
 
   const retry = useCallback((): void => {
+    if (isFramed()) return
+
     const pending = pendingRef.current
     if (pending === null || sendingRef.current) return
     void runRequest(pending)
