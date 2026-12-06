@@ -2,7 +2,7 @@
  * Browser acceptance of the scroll behaviour of the assistant section (GitHub issue #157).
  *
  * The unit tests (`components/sections/Agent/tests/`) pin the geometry of `data/revealInViewport.ts`
- * in jsdom. What only a real browser proves is covered here, on `/preview`, with the three endpoints
+ * in jsdom. What only a real browser proves is covered here, on `/`, with the three endpoints
  * mocked through `page.route`:
  *
  * - After a chatbot answer the page does not move at all: no bounce down and back, and the section
@@ -229,7 +229,7 @@ test.describe('assistant section: scroll reveal (issue #157)', () => {
         await mockEndpoints(page)
         await page.setViewportSize({ ...viewport })
         if (reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' })
-        await page.goto('/preview')
+        await page.goto('/')
         await expect(agentSection(page)).toBeVisible()
         // The conversation island is loaded on the client, so the composer is the last piece of the
         // section to appear: the raw style reads below wait for it instead of racing the import.
@@ -268,7 +268,7 @@ test.describe('assistant section: scroll reveal (issue #157)', () => {
         await mockEndpoints(page)
         await page.setViewportSize({ ...viewport })
         if (reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' })
-        await page.goto('/preview')
+        await page.goto('/')
 
         await page.getByRole('button', { name: chatbot.suggestions.book }).click()
         const accept = bookingRegion(page).getByRole('button', { name: chatbot.consent.accept })
@@ -308,7 +308,7 @@ test.describe('assistant section: scroll reveal (issue #157)', () => {
   test('the step is revealed alone when the union outgrows the room at 375x667', async ({ page }) => {
     await mockEndpoints(page)
     await page.setViewportSize({ width: 375, height: 667 })
-    await page.goto('/preview')
+    await page.goto('/')
 
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     const accept = bookingRegion(page).getByRole('button', { name: chatbot.consent.accept })

@@ -33,7 +33,7 @@ const visiblePanels = (page: Page) => section(page).getByRole('tabpanel')
 const gotoWithTheme = async (page: Page, scheme: 'dark' | 'light'): Promise<void> => {
   await page.emulateMedia({ colorScheme: scheme })
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [THEME_STORAGE_KEY, scheme] as const)
-  await page.goto('/preview')
+  await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
   await expect(visiblePanels(page)).toHaveCount(1)
 }
@@ -305,7 +305,7 @@ test.describe('the "Ce site" section, selected by click and by keyboard', () => 
     test('a tap selects on a touch viewport, and the touch wording shows', async ({ page }) => {
       await page.emulateMedia({ colorScheme: 'dark' })
       await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [THEME_STORAGE_KEY, 'dark'] as const)
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
       // The coarse pointer swaps the intro's wording before any interaction.
@@ -345,7 +345,7 @@ test.describe('the "Ce site" section, in both themes and under reduced motion', 
 
   test('reduced motion stops the caret blink and the steps’ transitions, selection still works', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(visiblePanels(page)).toHaveCount(1)
 
     const caret = section(page).locator('span[class*="caret"]').first()
@@ -365,7 +365,7 @@ test.describe('the "Ce site" section, layout across widths', () => {
   for (const width of WIDTHS) {
     test(`no horizontal overflow at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(visiblePanels(page)).toHaveCount(1)
 
       const overflow = await page.evaluate(
@@ -377,7 +377,7 @@ test.describe('the "Ce site" section, layout across widths', () => {
 
   test('the two columns only from the stylesheet breakpoint, stacked below it', async ({ page }) => {
     await page.setViewportSize({ width: TWO_COLUMNS, height: 800 })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(visiblePanels(page)).toHaveCount(1)
 
     const layout = await page.evaluate((sectionId) => {

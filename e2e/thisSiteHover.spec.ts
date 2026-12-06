@@ -164,7 +164,7 @@ test.use({ viewport: VIEWPORT })
 
 test.describe('the "Ce site" steps under a pointer', () => {
   test('hovering one pixel above a step bottom border selects it once and never resizes the page', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     const tabs = page.locator(`#${SECTION_IDS.thisSite}`).getByRole('tab')
     await expect(tabs).toHaveCount(thisSite.steps.length)
     await settleOnStepList(page)
@@ -191,7 +191,7 @@ test.describe('the "Ce site" steps under a pointer', () => {
   test('drifting one pixel at a time across a step border selects the next step and settles there', async ({
     page,
   }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     const tabs = page.locator(`#${SECTION_IDS.thisSite}`).getByRole('tab')
     await expect(tabs).toHaveCount(thisSite.steps.length)
     await settleOnStepList(page)
@@ -253,7 +253,7 @@ test.describe('the "Ce site" detail cell', () => {
       test.use({ viewport: { width, height: VIEWPORT.height } })
 
       test('selecting each of the six steps leaves the section and the document at one height', async ({ page }) => {
-        await page.goto('/preview')
+        await page.goto('/')
         const tabs = page.locator(`#${SECTION_IDS.thisSite}`).getByRole('tab')
         await expect(tabs).toHaveCount(thisSite.steps.length)
         await settleOnStepList(page)
@@ -304,7 +304,7 @@ test.describe('the "Ce site" total block', () => {
       test.use({ viewport: { width, height: VIEWPORT.height } })
 
       test('starts one row gap under the list, the same distance whatever step is selected', async ({ page }) => {
-        await page.goto('/preview')
+        await page.goto('/')
         const tabs = page.locator(`#${SECTION_IDS.thisSite}`).getByRole('tab')
         await expect(tabs).toHaveCount(thisSite.steps.length)
         await settleOnStepList(page)

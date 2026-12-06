@@ -1,11 +1,9 @@
 /**
  * Routes the suites open beyond `lib/navigation/routes.ts`'s standalone pages.
  *
- * `/preview` is the full one-page render, gated by `ENABLE_PREVIEW_ROUTE=true` in the Playwright
- * config: the production home page is the coming-soon screen, so the suites that import this
- * constant open this one route — it is not a claim on the other specs, which still hold their own
- * `/preview` literals.
+ * The home page is the full one-page render, so this is the route every suite that imports this
+ * constant walks; the specs that hold their own path literals are outside its reach.
  */
 
 /** Route of the full one-page render the suites that import it walk. */
-export const PREVIEW_ROUTE = '/preview'
+export const ONE_PAGE_ROUTE = '/'

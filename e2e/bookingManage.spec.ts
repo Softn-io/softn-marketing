@@ -16,12 +16,12 @@
  * - The fail-closed answer of the page: a validly signed token still only renders the unavailable
  *   state with its retry when the calendar cannot answer, never a management UI.
  * - The page hides itself from search engines (`noindex, nofollow` in its own metadata, and no
- *   `X-Robots-Tag` outside the preview route) and never leaks the token through a referrer
+ *   header-level `X-Robots-Tag` anywhere) and never leaks the token through a referrer
  *   (`Referrer-Policy: no-referrer` on this path alone).
  * - No third-party request fires from the page, and the CSP of the production build stays clean
  *   while the island's scripts run.
  * - The `?rdv=1` key opens the reservation flow of the assistant section exactly once on
- *   `/preview`: the key leaves the address bar so a reload stays closed, and `#assistant` alone
+ *   `/`: the key leaves the address bar so a reload stays closed, and `#assistant` alone
  *   never opens the flow.
  * - QA check 4a-1 (role contract): every computed design value on the page's key elements must
  *   exist as a value of `@softnio-labs/tokens`, in both themes, on the states a browser can reach
@@ -89,7 +89,7 @@ test.describe('rendez-vous page: link states', () => {
 
     const response = await request.get(`/rendez-vous/${token}`)
     expect(response.ok()).toBe(true)
-    // The header-level noindex stays on the preview route alone.
+    // No header-level noindex is served anywhere.
     expect(response.headers()['x-robots-tag']).toBeUndefined()
     expect(response.headers()['referrer-policy']).toBe('no-referrer')
   })
@@ -174,8 +174,8 @@ test.describe('rendez-vous page: isolation', () => {
 })
 
 test.describe('book-again link: the ?rdv=1 key', () => {
-  test('the key opens the reservation flow once on /preview, then leaves the address bar', async ({ page }) => {
-    await page.goto(`/preview?rdv=1#assistant`)
+  test('the key opens the reservation flow once on /, then leaves the address bar', async ({ page }) => {
+    await page.goto(`/?rdv=1#assistant`)
 
     const flow = page.getByRole('region', { name: chatbot.suggestions.book })
     await expect(flow).toBeVisible()
@@ -191,7 +191,7 @@ test.describe('book-again link: the ?rdv=1 key', () => {
   })
 
   test('the #assistant hash alone never opens the flow', async ({ page }) => {
-    await page.goto(`/preview#assistant`)
+    await page.goto(`/#assistant`)
 
     await expect(page.locator('html')).toBeVisible()
     await expect(page.getByRole('region', { name: chatbot.suggestions.book })).toHaveCount(0)

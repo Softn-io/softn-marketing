@@ -1,8 +1,7 @@
 /**
  * QA coverage of the final call-to-action section `#appel` (GitHub issue #21).
  *
- * The section renders after the FAQ on `/preview` only (the `/preview` route needs the preview
- * flag; the home page is the coming-soon screen and is unchanged). The suite pins:
+ * The section renders after the FAQ, last of the full one-page home. The suite pins:
  * - the section's place and heading hierarchy: the one h2 names the region (`aria-labelledby`), no
  *   stray h3s;
  * - the shared booking call to action: a plain left click opens the booking flow exactly once (the
@@ -62,8 +61,8 @@ const sectionOffset = (page: Page, id: string): Promise<number> =>
   }, id)
 
 test.describe('final CTA section (#appel)', () => {
-  test('renders last on /preview, after the FAQ, as one region named by its single h2', async ({ page }) => {
-    await page.goto('/preview')
+  test('renders last on /, after the FAQ, as one region named by its single h2', async ({ page }) => {
+    await page.goto('/')
     await page.evaluate(() => document.fonts.ready)
 
     // The section is the last one in main, right after the FAQ.
@@ -86,7 +85,7 @@ test.describe('final CTA section (#appel)', () => {
   })
 
   test('a plain left click on the section call to action opens the booking flow exactly once', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     const opened = await countBookingIntents(page)
 
     await sectionCta(page).click()
@@ -96,7 +95,7 @@ test.describe('final CTA section (#appel)', () => {
   })
 
   test('the hero call to action still opens the booking flow exactly once', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     const opened = await countBookingIntents(page)
 
     await heroCta(page).click()
@@ -113,7 +112,7 @@ test.describe('final CTA section (#appel)', () => {
       viewport: { width: 1280, height: HEIGHT },
     })
     const page = await context.newPage()
-    await page.goto('/preview')
+    await page.goto('/')
     await sectionCta(page).click()
     await expect(page).toHaveURL(/#assistant$/)
     await expect.poll(async () => Math.abs(await sectionOffset(page, SECTION_IDS.agent))).toBeLessThanOrEqual(2)
@@ -121,7 +120,7 @@ test.describe('final CTA section (#appel)', () => {
   })
 
   test('the hero CTA keeps its id and the header CTA still reveals once it scrolls out of view', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(heroCta(page)).toHaveAttribute('id', HERO_CTA_ID)
     await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'hidden')
 
@@ -137,7 +136,7 @@ test.describe('final CTA section (#appel)', () => {
   /*
    * `#appel` is a link target, not a header navigation entry, so the scroll-spy never observes it and
    * the navigation has nothing to highlight. The fragment re-apply still covers it: a shared
-   * `/preview#appel` link is re-applied from the section's own box once the page grows (the method
+   * `/#appel` link is re-applied from the section's own box once the page grows (the method
    * diagram's pinned track, the font swap), so the reader lands on the section instead of where the
    * pre-hydration layout put them. `#appel` can also be the last block of the page, where the
    * document ends before the section top can reach the reading band: the section then lands at the
@@ -146,7 +145,7 @@ test.describe('final CTA section (#appel)', () => {
    */
   test('the #appel anchor lands clear of the sticky header', async ({ page }) => {
     // Land on the fragment the way a shared link does.
-    await page.goto(`/preview#${SECTION_IDS.finalCta}`)
+    await page.goto(`/#${SECTION_IDS.finalCta}`)
     await page.evaluate(() => document.fonts.ready)
     await expect
       .poll(
@@ -177,7 +176,7 @@ test.describe('final CTA section (#appel)', () => {
    * ends on the visitor's own gesture, exactly like a navigation fragment's.
    */
   test('the #appel fragment is never rewritten in the URL and never highlights a nav entry', async ({ page }) => {
-    await page.goto(`/preview#${SECTION_IDS.finalCta}`)
+    await page.goto(`/#${SECTION_IDS.finalCta}`)
     await page.evaluate(() => document.fonts.ready)
     // Past the hold's 150 ms scroll-idle release and its 3 s cap, with no gesture from the visitor.
     await page.waitForTimeout(4000)
@@ -192,7 +191,7 @@ test.describe('final CTA section (#appel)', () => {
   })
 
   test('the call to action shows a visible focus ring', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await sectionCta(page).focus()
     const ring = await page.evaluate((sectionId) => {
       const el = document.querySelector(`#${sectionId} a[href='#assistant']`)
@@ -210,7 +209,7 @@ test.describe('final CTA section (#appel)', () => {
 
   test('the glow freezes under prefers-reduced-motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/preview')
+    await page.goto('/')
     const glow = section(page).locator('[aria-hidden="true"]')
     await expect(glow).toBeAttached()
     const style = await glow.evaluate((el) => {
@@ -228,7 +227,7 @@ test.describe('final CTA section (#appel)', () => {
         viewport: { width: 1280, height: HEIGHT },
       })
       const page = await context.newPage()
-      await page.goto('/preview')
+      await page.goto('/')
       await page.evaluate(() => document.fonts.ready)
       const result = await page.evaluate((sectionId) => {
         const s = document.getElementById(sectionId)
@@ -308,7 +307,7 @@ test.describe('final CTA section (#appel)', () => {
   })
 
   test('no horizontal overflow at the reference widths in both themes', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     for (const theme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme: theme })
       await page.evaluate(() => document.fonts.ready)

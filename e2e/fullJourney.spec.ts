@@ -2,9 +2,8 @@
  * Full-journey coverage: one realistic visitor walk on the full one-page render,
  * from the hero to the booking confirmation.
  *
- * The journey runs on `/preview`, the route the Playwright config enables with
- * `ENABLE_PREVIEW_ROUTE=true`: the production home page is the coming-soon screen, and the booking
- * flow only exists on the full one-page render (hero, offers, method, assistant…). The booking
+ * The journey runs on `/`: the production home page is the full one-page render, and the booking
+ * flow only exists there (hero, offers, method, assistant…). The booking
  * endpoints are mocked with the shared fixtures of `e2e/support/bookingMocks.ts`, the same way
  * `bookingFlow.spec.ts` mocks them, so no run of this suite can reach Google, Baserow or Mistral.
  *
@@ -17,7 +16,7 @@
 import { expect, test, type Page } from './support/test'
 import { mockHappyPath, type RecordedCalls } from './support/bookingMocks'
 import { seedStoredConsent } from './support/consent'
-import { PREVIEW_ROUTE } from './support/routes'
+import { ONE_PAGE_ROUTE } from './support/routes'
 import {
   ANSWERS,
   CONSENT_MESSAGE,
@@ -126,7 +125,7 @@ test.describe('full journey: hero to booked call on the one-page render', () => 
     test('header navigation, offer sheet and the whole booking flow', async ({ page }) => {
       const calls = await mockHappyPath(page)
       const external = recordExternalRequests(page)
-      await page.goto(PREVIEW_ROUTE)
+      await page.goto(ONE_PAGE_ROUTE)
 
       // The hero greets the visitor, with its call to action ready before any navigation.
       const heroTitle = page.getByRole('heading', { level: 1 })
@@ -171,7 +170,7 @@ test.describe('full journey: hero to booked call on the one-page render', () => 
     test('burger menu navigation, offer sheet and the whole booking flow', async ({ page }) => {
       const calls = await mockHappyPath(page)
       const external = recordExternalRequests(page)
-      await page.goto(PREVIEW_ROUTE)
+      await page.goto(ONE_PAGE_ROUTE)
 
       await expect(page.getByRole('heading', { level: 1 })).toContainText(hero.title.line1)
 

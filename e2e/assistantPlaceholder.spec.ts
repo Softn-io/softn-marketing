@@ -1,5 +1,5 @@
 /**
- * E2E coverage of the lazy conversation island's placeholder (issue #189) on `/preview`.
+ * E2E coverage of the lazy conversation island's placeholder (issue #189) on `/`.
  *
  * The island (`AgentConversationLoader`, `next/dynamic` with SSR off) mounts one chunk after the
  * page. Its fallback — `AgentConversationPlaceholder` — renders the real chips and composer inside
@@ -182,7 +182,7 @@ test.describe('assistant placeholder: the island swap moves nothing', () => {
       // the placeholder already mounted. The heights must then be compared inside one font state —
       // a font swap reflows the whole page on any build, and is not the island's doing.
       await page.route('**/_next/static/chunks/*.js', (route) => route.abort())
-      await page.goto('/preview', { waitUntil: 'load' })
+      await page.goto('/', { waitUntil: 'load' })
       await page.evaluate(async () => {
         const faces = [...(document.fonts as unknown as Set<FontFace>)]
         await Promise.allSettled(faces.map((face) => face.load()))
@@ -232,7 +232,7 @@ test.describe('assistant placeholder: pre-hydration accessibility', () => {
     // this build is also served under /_next/static/chunks/, and the hidden state under test needs it.
     await context.route('**/_next/static/chunks/*.js', (route) => route.abort())
     const page = await context.newPage()
-    await page.goto('/preview', { waitUntil: 'load' })
+    await page.goto('/', { waitUntil: 'load' })
     await page.evaluate(async () => {
       await document.fonts.ready
     })
@@ -279,7 +279,7 @@ test.describe('assistant placeholder: pre-hydration accessibility', () => {
   test('a Tab walk with JavaScript disabled never stops inside the assistant section', async ({ browser }) => {
     const context = await newGuardedContext(browser, { javaScriptEnabled: false, viewport: DESKTOP })
     const page = await context.newPage()
-    await page.goto('/preview', { waitUntil: 'load' })
+    await page.goto('/', { waitUntil: 'load' })
     await expect(page.locator(`${ASSISTANT} [inert]`), 'no hydration: the placeholder is still mounted').toHaveCount(1)
 
     let crossed = false
@@ -314,7 +314,7 @@ test.describe('assistant placeholder: pre-hydration accessibility', () => {
 test.describe('assistant placeholder: after hydration', () => {
   test('the mounted island leaves no duplicate id or label and audits clean', async ({ page }) => {
     await page.setViewportSize(DESKTOP)
-    await page.goto('/preview', { waitUntil: 'networkidle' })
+    await page.goto('/', { waitUntil: 'networkidle' })
     await awaitIslandMounted(page)
 
     // The fallback carried the same ids as the island; the replacement must leave exactly one copy.

@@ -2,8 +2,7 @@
  * E2E coverage for the Agent section's visual shell (GitHub issue #15).
  *
  * The unit tests (`components/sections/Agent/tests/`) prove the markup contract. What only a real
- * browser can prove is covered here, on `/preview` served with `ENABLE_PREVIEW_ROUTE=true` (see
- * `playwright.config.ts`):
+ * browser can prove is covered here, on `/`, the production home page:
  *
  * - The section renders after the Method section in document order, with its single h2, the two
  *   static welcome messages grouped under one speaker line, the suggested-question chips, the
@@ -265,7 +264,7 @@ test.describe('agent shell: rendering and order', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await waitForConversation(page)
@@ -326,7 +325,7 @@ test.describe('agent shell: rendering and order', () => {
   })
 
   test('keeps the page heading order h1 > h2 with no skipped level', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     const levels = await page.evaluate(() =>
       Array.from(document.querySelectorAll('main h1, main h2, main h3')).map((heading) => ({
         level: Number(heading.tagName.slice(1)),
@@ -346,7 +345,7 @@ test.describe('agent shell: rendering and order', () => {
   })
 
   test('is a region named by its heading', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(page.getByRole('region', { name: filled(agent.title) })).toBeVisible()
   })
 })
@@ -358,7 +357,7 @@ test.describe('agent shell: keyboard and focus', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     const input = page.getByRole('textbox', { name: agent.inputLabel })
     // The send button is disabled on an empty field, so give it a question before the tab walk.
@@ -483,7 +482,7 @@ test.describe('agent shell: contrast', () => {
 
   test('keeps AA contrast in the dark theme', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expectContrast(page)
@@ -491,7 +490,7 @@ test.describe('agent shell: contrast', () => {
 
   test('keeps AA contrast in the light theme', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expectContrast(page)
@@ -510,7 +509,7 @@ test.describe('agent shell: contrast', () => {
 
     for (const colorScheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme })
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(agentSection(page)).toBeVisible()
 
       const input = page.getByRole('textbox', { name: agent.inputLabel })
@@ -598,7 +597,7 @@ test.describe('agent shell: contrast', () => {
     ]) {
       await page.setViewportSize(viewport)
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(agentSection(page)).toBeVisible()
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag21a', 'wcag21aa'])
@@ -616,7 +615,7 @@ test.describe('agent shell: booking chip emphasis', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
 
@@ -690,7 +689,7 @@ test.describe('agent shell: scope note', () => {
 
   test('renders the scope note under the composer as the input description', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
 
     const input = page.getByRole('textbox', { name: agent.inputLabel })
@@ -729,7 +728,7 @@ test.describe('agent shell: reduced motion', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
 
     // The status dot and the glow hold no ambient animation.
@@ -774,7 +773,7 @@ test.describe('agent conversation', () => {
         body: JSON.stringify({ answer: 'Une réponse ancrée.' }),
       })
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
 
     const requestPromise = page.waitForRequest('**/api/assistant')
@@ -818,7 +817,7 @@ test.describe('agent conversation', () => {
         body: JSON.stringify({ answer: 'Réponse après reprise.' }),
       })
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
 
     const input = page.getByRole('textbox', { name: agent.inputLabel })
@@ -854,7 +853,7 @@ test.describe('agent conversation', () => {
         body: JSON.stringify({ answer: chatbot.fallback }),
       })
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
 
     await agentSection(page).getByRole('button', { name: chatbot.suggestions.process }).click()
@@ -881,7 +880,7 @@ test.describe('agent shell: timeline parallax', () => {
 
   test('moves the timeline with the design amplitudes as the section enters', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     // The diagram island switches its track to the pinned mode on mount (250vh), which moves every
     // section below it — the agent section included — by more than a viewport, and the font swap
@@ -958,7 +957,7 @@ test.describe('agent shell: timeline parallax', () => {
 
   test('writes nothing under prefers-reduced-motion: reduce', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     const documentTop = await agentDocumentTop(page)
     await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), documentTop)
@@ -992,7 +991,7 @@ test.describe('agent shell: content and consent', () => {
       }
     })
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     await nextFrame(page)
@@ -1005,7 +1004,7 @@ test.describe('agent shell, mobile', () => {
 
   test('keeps the shell readable: title, chips and composer visible', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
 
@@ -1141,7 +1140,7 @@ test.describe('agent shell: token fidelity (4a-1)', () => {
 
   test('uses only package token values on the key elements, in the dark theme', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expectPackageTokenValues(page)
@@ -1149,7 +1148,7 @@ test.describe('agent shell: token fidelity (4a-1)', () => {
 
   test('uses only package token values on the key elements, in the light theme', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expectPackageTokenValues(page)
@@ -1168,7 +1167,7 @@ test.describe('agent conversation: limits and announcements', () => {
         body: JSON.stringify({ error: 'rate-limited' }),
       }),
     )
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
 
     const input = page.getByRole('textbox', { name: agent.inputLabel })
@@ -1192,7 +1191,7 @@ test.describe('agent conversation: limits and announcements', () => {
       })
     })
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
 
     const input = page.getByRole('textbox', { name: agent.inputLabel })
@@ -1214,7 +1213,7 @@ test.describe('agent conversation: limits and announcements', () => {
         body: JSON.stringify({ answer: 'Réponse annoncée.' }),
       }),
     )
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(agentSection(page)).toBeVisible()
 
     const conversation = agentSection(page).getByRole('list', { name: filled(chatbot.panel.ariaLabel) })
@@ -1233,7 +1232,7 @@ test.describe('agent conversation: limits and announcements', () => {
     ]) {
       await page.setViewportSize(viewport)
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(agentSection(page)).toBeVisible()
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag21a', 'wcag21aa'])

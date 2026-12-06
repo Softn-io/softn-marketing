@@ -4,11 +4,11 @@ import { offers } from '../locales/fr/offers'
 
 /**
  * The Base UI drawer and the offer sheet are loaded with `next/dynamic`, so the
- * initial JS of `/preview` carries neither. This spec pins the contract end to end:
+ * initial JS of `/` carries neither. This spec pins the contract end to end:
  *
  * - the server-rendered HTML announces the burger (label, popup role, collapsed state) before
  *   any drawer code exists in the browser;
- * - the initial load of `/preview` requests no chunk carrying Base UI or sheet code;
+ * - the initial load of `/` requests no chunk carrying Base UI or sheet code;
  * - those chunks arrive on the first intent (hover), before any open, and mount nothing visible;
  * - a click that lands before the chunk arrives (programmatic click, keyboard Enter — no prior
  *   hover or pointer press) still opens the drawer and the sheet.
@@ -59,13 +59,13 @@ const lazyChunkHits = (page: Page) =>
 
 /** Navigates and waits until the initial payload (hydration chunks included) has settled. */
 const gotoSettled = async (page: Page): Promise<void> => {
-  await page.goto('/preview')
+  await page.goto('/')
   await page.waitForLoadState('networkidle')
 }
 
 test.describe('lazy mount: server-rendered burger', () => {
-  test('the SSR HTML of /preview announces the burger and the card buttons with no drawer code', async ({ page }) => {
-    const response = await page.request.get('/preview')
+  test('the SSR HTML of / announces the burger and the card buttons with no drawer code', async ({ page }) => {
+    const response = await page.request.get('/')
     expect(response.ok()).toBe(true)
     const html = await response.text()
     // The burger is server-rendered with its accessible name, popup role and collapsed state.
@@ -91,7 +91,7 @@ test.describe('lazy mount: server-rendered burger', () => {
 test.describe('lazy mount: Base UI chunks are not in the initial payload', () => {
   test.use({ viewport: BELOW_LG })
 
-  test('the initial load of /preview requests no Base UI or sheet chunk', async ({ page }) => {
+  test('the initial load of / requests no Base UI or sheet chunk', async ({ page }) => {
     await gotoSettled(page)
     await expect.poll(() => lazyChunkHits(page)).toEqual([])
   })

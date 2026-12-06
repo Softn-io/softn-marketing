@@ -219,7 +219,7 @@ for (const layer of ['drawer', 'sheet'] as const) {
       const page = await context.newPage()
       const dialog = layer === 'drawer' ? drawer(page) : sheet(page)
       try {
-        await page.goto(`${baseURL}/preview`)
+        await page.goto(`${baseURL}/`)
         await page.waitForLoadState('networkidle')
         await installLockRecorder(page)
         expect(delayedChunks, 'no lazy chunk may load before the first intent').toEqual([])
