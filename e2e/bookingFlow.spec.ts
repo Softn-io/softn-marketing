@@ -2,7 +2,7 @@
  * QA coverage of the reservation flow inside the assistant section (GitHub issues #17 and #18).
  *
  * The unit tests (`components/sections/Agent/tests/BookingFlow.test.tsx`) prove the hook contract
- * in jsdom. What only a real browser proves is covered here, on `/preview`, with the two booking
+ * in jsdom. What only a real browser proves is covered here, on `/`, with the two booking
  * endpoints mocked through `page.route`: no run of this suite can reach Google or Baserow.
  *
  * - The booking chip, the hero CTA and the offer-sheet CTA open the flow, and none of them calls
@@ -283,7 +283,7 @@ test.describe('booking flow: opening', () => {
 
   test('the booking chip opens the flow, with no call to the assistant and none to the calendar', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
 
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
@@ -298,7 +298,7 @@ test.describe('booking flow: opening', () => {
 
   test('the hero CTA opens the flow, with no call to the assistant', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
 
     await page.locator('#hero-cta').click()
     await expect(page).toHaveURL(new RegExp(`#${SECTION_IDS.agent}`))
@@ -312,7 +312,7 @@ test.describe('booking flow: opening', () => {
 
   test('the offer-sheet CTA opens the flow, with no call to the assistant', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
 
     await page.getByRole('button', { name: offers.create.cardTitle }).click()
     const sheet = page.getByRole('dialog')
@@ -334,7 +334,7 @@ test.describe('booking flow: regressions Mel found', () => {
 
   test('typing in a field adds no line to any transcript before a valid submit', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await expect(page.getByLabel(chatbot.booking.steps.need.field)).toBeVisible()
@@ -354,7 +354,7 @@ test.describe('booking flow: regressions Mel found', () => {
 
   test('each question appears only once the previous step is submitted, all the way to the recap', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
     // The questions of the steps ahead are nowhere on screen at the consent.
@@ -409,7 +409,7 @@ test.describe('booking flow: regressions Mel found', () => {
 
   test('the consent message stays after accepting, then the visitor line, then the confirmation', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await expect(bookingRegion(page)).toContainText(CONSENT_MESSAGE)
 
@@ -432,7 +432,7 @@ test.describe('booking flow: regressions Mel found', () => {
     test(`accept and decline share one line, centred against each other, at ${width} px`, async ({ page }) => {
       const calls = await mockHappyPath(page)
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
       const accept = bookingRegion(page).getByRole('button', { name: chatbot.consent.accept })
@@ -463,7 +463,7 @@ test.describe('booking flow: regressions Mel found', () => {
   test('accept and decline are stacked flush left at 375 px', async ({ page }) => {
     const calls = await mockHappyPath(page)
     await page.setViewportSize({ width: 375, height: 800 })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
     const accept = bookingRegion(page).getByRole('button', { name: chatbot.consent.accept })
@@ -490,7 +490,7 @@ test.describe('booking flow: pacing', () => {
   test('reveals one message per typing pause, with the control hidden until its question shows', async ({ page }) => {
     const calls = await mockHappyPath(page)
     await page.clock.install()
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
     // Nothing is on screen yet: the assistant is writing the introduction.
@@ -549,7 +549,7 @@ test.describe('booking flow: pacing', () => {
       const calls = await mockHappyPath(page)
       await page.setViewportSize({ width: cfg.width, height: cfg.height })
       if (cfg.reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.goto('/preview')
+      await page.goto('/')
       await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
       /** Waits until the smooth scroll animation has finished. */
@@ -738,7 +738,7 @@ test.describe('booking flow: pacing', () => {
     const calls = await mockHappyPath(page)
     await page.clock.install()
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
     // One tick is enough: the whole script is already on screen, without any indicator.
@@ -763,7 +763,7 @@ test.describe('booking flow: keyboard-only walk', () => {
 
   test('walks every step with the keyboard, focus landing on the control of each new step', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
 
     // Opening the flow with the booking chip puts focus on the accept button.
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
@@ -823,7 +823,7 @@ test.describe('booking flow: keyboard-only walk', () => {
 
   test('Escape and the cancel button return to the conversation with nothing sent', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
 
     // Escape from the consent step: back to the conversation, nothing sent.
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
@@ -854,7 +854,7 @@ test.describe('booking flow: keyboard-only walk', () => {
 
   test('declining the consent returns to the conversation with nothing sent', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await expect(bookingRegion(page)).toBeVisible()
 
@@ -871,7 +871,7 @@ test.describe('booking flow: keyboard-only walk', () => {
 
   test('the honeypot field is never reachable by Tab', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await expect(bookingRegion(page)).toBeVisible()
 
@@ -894,7 +894,7 @@ test.describe('booking flow: assistant privacy', () => {
 
   test('a question asked after the flow never carries an answer of the flow to the model', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -922,7 +922,7 @@ test.describe('booking flow: assistant privacy', () => {
     const calls = await mockHappyPath(page)
     const external = recordExternalRequests(page)
 
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -940,7 +940,7 @@ test.describe('booking flow: slot and booking states', () => {
 
   test('preselects the first day holding a free slot, and another day opens its own times', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -985,7 +985,7 @@ test.describe('booking flow: slot and booking states', () => {
 
   test('one tap on a time commits the slot, announces it on the live transcript, and books it', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1019,7 +1019,7 @@ test.describe('booking flow: slot and booking states', () => {
       slots: () => ({ status: 200, body: { slots: [] } }),
       booking: () => ({ status: 200, body: { booked: true } }),
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     // The need is submitted without waiting for the chooser: the horizon is empty by design here.
@@ -1043,7 +1043,7 @@ test.describe('booking flow: slot and booking states', () => {
           : { status: 200, body: { slots: SLOTS } },
       booking: () => ({ status: 200, body: { booked: true } }),
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await page.getByLabel(chatbot.booking.steps.need.field).fill(ANSWERS.need)
@@ -1069,7 +1069,7 @@ test.describe('booking flow: slot and booking states', () => {
           ? { status: 409, body: { error: 'slot-taken' } }
           : { status: 200, body: { booked: true } },
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1103,7 +1103,7 @@ test.describe('booking flow: slot and booking states', () => {
           ? { status: 503, body: { error: 'unavailable' } }
           : { status: 200, body: { booked: true } },
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1121,7 +1121,7 @@ test.describe('booking flow: slot and booking states', () => {
 
   test('rejects a malformed e-mail and phone before anything is sent', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1164,7 +1164,7 @@ test.describe('booking flow: slot and booking states', () => {
 
   test('refuses a short phone at the phone step itself, before anything is sent', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1201,7 +1201,7 @@ test.describe('booking flow: slot and booking states', () => {
 
   test('reports the blur error in the recap edit flow, and a valid number brings the recap back', async ({ page }) => {
     await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1227,7 +1227,7 @@ test.describe('booking flow: slot and booking states', () => {
     page,
   }) => {
     await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1256,7 +1256,7 @@ test.describe('booking flow: slot and booking states', () => {
       test.setTimeout(120_000)
       const calls = await mockHappyPath(page)
       await page.setViewportSize({ width, height: width === 375 ? 667 : 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await page.getByRole('button', { name: chatbot.suggestions.book }).click()
       await acceptConsent(page)
       await answerNeed(page)
@@ -1299,7 +1299,7 @@ test.describe('booking flow: slot and booking states', () => {
       test.setTimeout(120_000)
       await mockHappyPath(page)
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await page.getByRole('button', { name: chatbot.suggestions.book }).click()
       await acceptConsent(page)
       await answerNeed(page)
@@ -1338,7 +1338,7 @@ test.describe('booking flow: slot and booking states', () => {
 
   test('an edit changes one answer and returns to the recap, keeping every other one', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1383,7 +1383,7 @@ test.describe('booking flow: slot and booking states', () => {
       slots: () => ({ status: 200, body: { slots: SLOTS } }),
       booking: held,
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1412,7 +1412,7 @@ test.describe('booking flow: the chooser day row at 375 px', () => {
       slots: () => ({ status: 200, body: { slots: MANY_SLOTS } }),
       booking: () => ({ status: 200, body: { booked: true } }),
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1567,7 +1567,7 @@ test.describe('booking flow: the slot step day row, ring inside the row, at 375 
           slots: () => ({ status: 200, body: { slots: MANY_SLOTS } }),
           booking: () => ({ status: 200, body: { booked: true } }),
         })
-        await page.goto('/preview')
+        await page.goto('/')
         await page.getByRole('button', { name: chatbot.suggestions.book }).click()
         await acceptConsent(page)
         await answerNeed(page)
@@ -1637,7 +1637,7 @@ test.describe('booking flow: accessibility (axe)', () => {
       await page.emulateMedia({ colorScheme: theme })
       await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [THEME_STORAGE_KEY, theme] as const)
       const calls = await mockHappyPath(page)
-      await page.goto('/preview')
+      await page.goto('/')
 
       // The scan is scoped to the assistant section: the whole page is Lighthouse's accessibility
       // category, this test pins the section the booking flow lives in.
@@ -1663,7 +1663,7 @@ test.describe('booking flow: themes and reduced motion', () => {
 
   test('renders in both themes with the flow styles intact', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
 
     // The flow renders and works in both themes.
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
@@ -1677,7 +1677,7 @@ test.describe('booking flow: themes and reduced motion', () => {
   test('stops the flow transitions under prefers-reduced-motion: reduce', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -1771,7 +1771,7 @@ test.describe('booking flow: spacing on the section rhythm (Mel)', () => {
     }) => {
       const calls = await mockHappyPath(page)
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await page.getByRole('button', { name: chatbot.suggestions.book }).click()
       await acceptConsent(page)
       await answerNeed(page)
@@ -1831,7 +1831,7 @@ test.describe('booking flow: spacing on the section rhythm (Mel)', () => {
     for (const width of SHOT_VIEWPORTS) {
       const calls = await mockHappyPath(page)
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await page.getByRole('button', { name: chatbot.suggestions.book }).click()
       // The sticky site header and the fixed skip link are page chrome, not part of the section: left
       // visible, they land on the capture — over the section top at the scroll position, and once
@@ -1908,7 +1908,7 @@ test.describe('booking flow: spacing on the section rhythm (Mel)', () => {
     const skippedWidth = 375
     await page.setViewportSize({ width: skippedWidth, height: 800 })
     const skippedCalls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await page.addStyleTag({ content: 'header, a[href="#main"] { display: none !important; }' })
     await acceptConsent(page)
@@ -1942,7 +1942,7 @@ test.describe('booking flow: primary controls inside the viewport', () => {
     test.setTimeout(120_000)
     const calls = await mockHappyPath(page)
     await page.setViewportSize({ width: 375, height: 667 })
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
     const inside = (box: { left: number; right: number }, label: string): void => {
@@ -1992,7 +1992,7 @@ test.describe("booking flow: Mel's review of the consent, the chips, the recap a
     page,
   }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
 
     // 1 + 2: Mel's sentence ends the message, and the accept control is the word she validated.
@@ -2022,7 +2022,7 @@ test.describe("booking flow: Mel's review of the consent, the chips, the recap a
 
   test('the skip control shares the field row with the send button, at its own width', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -2081,7 +2081,7 @@ test.describe("booking flow: Mel's review of the consent, the chips, the recap a
     page,
   }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -2126,7 +2126,7 @@ test.describe('booking flow: the success step', () => {
       test.setTimeout(120_000)
       const calls = await mockHappyPath(page)
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await page.getByRole('button', { name: chatbot.suggestions.book }).click()
       await acceptConsent(page)
       await answerNeed(page)
@@ -2165,7 +2165,7 @@ test.describe('booking flow: the edit chooser, keyboard only', () => {
   /** Walks to the recap with the phone skipped: no recap row for it, and the chooser still offers it. */
   const walkToRecap = async (page: Page): Promise<RecordedCalls> => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -2247,7 +2247,7 @@ test.describe('booking flow: the recap edit chooser across the md breakpoint', (
   /** Walks to the recap with the phone skipped, so the chooser holds eight choices. */
   const walkToRecap = async (page: Page): Promise<RecordedCalls> => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -2360,7 +2360,7 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
     } as const
     const calls = await mockHappyPath(page)
 
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -2440,7 +2440,7 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
   }) => {
     const calls = await mockHappyPath(page)
 
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -2507,7 +2507,7 @@ test.describe('booking flow: the edit challenge, one booking body', () => {
   }) => {
     const calls = await mockHappyPath(page)
 
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -2552,7 +2552,7 @@ test.describe('booking flow: layout and copy checks', () => {
       test.setTimeout(120_000)
       const calls = await mockHappyPath(page)
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await page.getByRole('button', { name: chatbot.suggestions.book }).click()
       await acceptConsent(page)
       await answerNeed(page)
@@ -2634,7 +2634,7 @@ test.describe('booking flow: layout and copy checks', () => {
 
   test('no ordinary space appears before French question marks or colons in the rendered flow', async ({ page }) => {
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await acceptConsent(page)
     await answerNeed(page)
@@ -2978,7 +2978,7 @@ test.describe('booking flow: token fidelity (4a-1)', () => {
   test('uses only package token values on the booking flow elements, in the dark theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await expectBookingTokenValues(page, calls)
   })
@@ -2986,7 +2986,7 @@ test.describe('booking flow: token fidelity (4a-1)', () => {
   test('uses only package token values on the booking flow elements, in the light theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     const calls = await mockHappyPath(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.getByRole('button', { name: chatbot.suggestions.book }).click()
     await expectBookingTokenValues(page, calls)
   })

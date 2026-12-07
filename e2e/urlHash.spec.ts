@@ -9,7 +9,7 @@ import { nav } from '../locales/fr/hero'
  * reaches the assistant section even when the fragment already names it — the browser alone would
  * see no hash change and stay where it is.
  *
- * The suite runs on `/preview` like the other specs, against the real sections (hero, offers,
+ * The suite runs on `/` like the other specs, against the real sections (hero, offers,
  * method, agent): no section stub is injected, so the fragment always resolves to the element the
  * page really renders.
  */
@@ -141,7 +141,7 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
     test('clicking a booking button puts #assistant in the URL, reaches the section and opens the consent step', async ({
       page,
     }) => {
-      await page.goto('/preview')
+      await page.goto('/')
       await heroCta(page).click()
       await expect(page).toHaveURL(/#assistant$/)
       await expectSectionInView(page, SECTION_IDS.agent)
@@ -154,7 +154,7 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
     test('scrolling follows the reading position into the URL, the hero removes the fragment, and the sync adds no history entry', async ({
       page,
     }) => {
-      await page.goto('/preview')
+      await page.goto('/')
       await page.evaluate(() => document.fonts.ready)
       const historyLength = await page.evaluate(() => window.history.length)
 
@@ -174,7 +174,7 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
     test('a booking button reaches the section while the URL still names it and the section is out of view', async ({
       page,
     }) => {
-      await page.goto('/preview')
+      await page.goto('/')
       // Warm the scroll spy up first — a real gesture to a section and back to the hero — so the
       // fragment written below lands after hydration: the spy has no opening fragment to hold and
       // re-apply (that path has its own test), and the state below is deterministic.
@@ -184,7 +184,7 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
       // `replaceState` writes the fragment with no hashchange and no scroll: the URL names
       // `#assistant` while the reader stays at the hero, exactly the state a shared link or a
       // programmatic navigation can leave the page in.
-      await page.evaluate(() => window.history.replaceState(null, '', '/preview#assistant'))
+      await page.evaluate(() => window.history.replaceState(null, '', '/#assistant'))
       expect(new URL(page.url()).hash).toBe('#assistant')
       const before = await sectionOffset(page, SECTION_IDS.agent)
       expect(Math.abs(before), 'the assistant section is out of view').toBeGreaterThan(2)
@@ -201,7 +201,7 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
     test('the issue steps: #assistant in the URL, a scroll away, then a booking button reaches the section again', async ({
       page,
     }) => {
-      await page.goto('/preview')
+      await page.goto('/')
       await heroCta(page).click()
       await expect(page).toHaveURL(/#assistant$/)
 
@@ -244,7 +244,7 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
     })
 
     test('the desktop booking button works from the keyboard: Tab, Enter, section in view', async ({ page }) => {
-      await page.goto('/preview')
+      await page.goto('/')
       await revealHeaderCta(page)
       // Walk the tab order until the revealed CTA holds focus (skip link, logo, five nav links,
       // theme toggle, then the CTA), and activate it with Enter only.
@@ -267,8 +267,8 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
 
     test('reduced motion: the booking scroll is instant', async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.goto('/preview')
-      await page.evaluate(() => window.history.replaceState(null, '', '/preview#assistant'))
+      await page.goto('/')
+      await page.evaluate(() => window.history.replaceState(null, '', '/#assistant'))
       // The smooth scroll this page runs otherwise takes several hundred milliseconds over the
       // distance from the hero to the assistant section; a tight window discriminates it from the
       // instant scroll `prefers-reduced-motion: reduce` must produce.
@@ -282,10 +282,10 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
       await expect(page).toHaveURL(/#assistant$/)
     })
 
-    test('no regression of the initial-hash handling: /preview#methode lands on the section and keeps its fragment', async ({
+    test('no regression of the initial-hash handling: /#methode lands on the section and keeps its fragment', async ({
       page,
     }) => {
-      await page.goto(`/preview#${SECTION_IDS.method}`)
+      await page.goto(`/#${SECTION_IDS.method}`)
       await expectAtReadingBand(page, SECTION_IDS.method)
       // Once the opening hold releases, the sync must not strip the fragment the visitor asked for.
       await page.waitForTimeout(1_200)
@@ -296,7 +296,7 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
     })
 
     test('no regression of the ?rdv=1 key: the flow opens once, the key leaves, the hash stays', async ({ page }) => {
-      await page.goto('/preview?rdv=1#assistant')
+      await page.goto('/?rdv=1#assistant')
       await expect(bookingRegion(page)).toBeVisible()
       await expect(consentAccept(page)).toBeVisible()
       expect(new URL(page.url()).search).toBe('')
@@ -311,7 +311,7 @@ test.describe('url hash: scroll sync and booking links (issue #118)', () => {
     test('the drawer booking button closes the drawer, reaches the section and opens the consent step', async ({
       page,
     }) => {
-      await page.goto('/preview')
+      await page.goto('/')
       await page.locator('header button[aria-expanded]').click()
       const drawer = page.getByRole('dialog', { name: nav.menu.ariaLabel })
       await expect(drawer).toBeVisible()

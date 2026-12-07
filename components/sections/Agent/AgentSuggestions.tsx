@@ -8,7 +8,7 @@ export type AgentSuggestionsProps = {
   onSelect: (label: string) => void
   /** Called when the booking chip is picked: it opens the reservation flow instead of asking. */
   onBook: () => void
-  /** True while an answer is in flight: every chip is disabled. */
+  /** True while an answer is in flight, or while the document is framed: every chip is disabled. */
   disabled: boolean
 }
 

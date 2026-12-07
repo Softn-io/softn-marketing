@@ -11,6 +11,9 @@ export const metadataContent = {
       locale: 'fr_FR',
     },
   },
+  /**
+   * The coming-soon screen is not routed; its metadata is kept for a possible re-route.
+   */
   comingSoon: {
     title: 'Softn.io | Automatisation et agents IA, bientôt en ligne',
     description:
@@ -21,9 +24,6 @@ export const metadataContent = {
         "Création de sites et d'applications, automatisation avec des agents IA. Le site complet de Softn.io arrive bientôt.",
       locale: 'fr_FR',
     },
-  },
-  preview: {
-    title: 'Aperçu | Softn.io',
   },
   structuredData: {
     professionalService: {

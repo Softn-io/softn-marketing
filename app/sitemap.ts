@@ -4,8 +4,8 @@ import { SITE_URL } from '@/lib/site/site'
 
 /**
  * Sitemap: the home page, the contact page and the three legal pages are the site's indexable
- * routes. The gated `/preview` page stays out of it, and so does the booking-management route, which
- * is reached from a signed link and answers `noindex`.
+ * routes. The booking-management route stays out of it: it is reached from a signed link and
+ * answers `noindex`.
  */
 const sitemap = (): MetadataRoute.Sitemap => [
   {

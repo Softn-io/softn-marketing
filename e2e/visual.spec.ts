@@ -31,7 +31,7 @@
  */
 import { expect, test, type Locator, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
-import { PREVIEW_ROUTE } from './support/routes'
+import { ONE_PAGE_ROUTE } from './support/routes'
 import { SECTION_IDS } from '../lib/navigation/anchors'
 import { THEME_STORAGE_KEY } from '../lib/browser/theme'
 import { offers } from '../locales/fr/offers'
@@ -89,26 +89,26 @@ const footerCopyright = (page: Page): Locator => page.getByRole('contentinfo').g
 
 /** The views of the one-page render, in page order; the hero holds the page top. */
 const VIEWS: readonly ViewShot[] = [
-  { name: 'hero', route: PREVIEW_ROUTE },
-  { name: 'offers', route: `${PREVIEW_ROUTE}#${SECTION_IDS.offers}` },
-  { name: 'method', route: `${PREVIEW_ROUTE}#${SECTION_IDS.method}` },
+  { name: 'hero', route: ONE_PAGE_ROUTE },
+  { name: 'offers', route: `${ONE_PAGE_ROUTE}#${SECTION_IDS.offers}` },
+  { name: 'method', route: `${ONE_PAGE_ROUTE}#${SECTION_IDS.method}` },
   {
     name: 'agent-section',
-    route: `${PREVIEW_ROUTE}#${SECTION_IDS.agent}`,
+    route: `${ONE_PAGE_ROUTE}#${SECTION_IDS.agent}`,
     settle: async (page) => {
       await conversationList(page).waitFor()
     },
   },
-  { name: 'this-site', route: `${PREVIEW_ROUTE}#${SECTION_IDS.thisSite}` },
-  { name: 'faq', route: `${PREVIEW_ROUTE}#${SECTION_IDS.faq}` },
+  { name: 'this-site', route: `${ONE_PAGE_ROUTE}#${SECTION_IDS.thisSite}` },
+  { name: 'faq', route: `${ONE_PAGE_ROUTE}#${SECTION_IDS.faq}` },
   {
     name: 'final-cta',
-    route: `${PREVIEW_ROUTE}#${SECTION_IDS.finalCta}`,
+    route: `${ONE_PAGE_ROUTE}#${SECTION_IDS.finalCta}`,
     mask: footerCopyright,
   },
   {
     name: 'footer',
-    route: PREVIEW_ROUTE,
+    route: ONE_PAGE_ROUTE,
     settle: async (page) => {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     },
@@ -179,7 +179,7 @@ for (const width of WIDTHS) {
 
         test(`@visual offer sheet open — ${theme}`, async ({ page }) => {
           await seedPageState(page, theme)
-          await page.goto(PREVIEW_ROUTE)
+          await page.goto(ONE_PAGE_ROUTE)
           await awaitFonts(page)
 
           await page.getByRole('button', { name: offers.create.cardTitle }).first().click()
@@ -208,7 +208,7 @@ for (const width of WIDTHS) {
         if (width === 375) {
           test(`@visual mobile menu open — ${theme}`, async ({ page }) => {
             await seedPageState(page, theme)
-            await page.goto(PREVIEW_ROUTE)
+            await page.goto(ONE_PAGE_ROUTE)
             await awaitFonts(page)
 
             await page.getByRole('banner').getByRole('button', { name: nav.menu.ariaLabel }).click()

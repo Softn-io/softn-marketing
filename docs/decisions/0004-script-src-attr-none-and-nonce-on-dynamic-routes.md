@@ -170,3 +170,11 @@ Both options **ship**.
   on both nonce routes.
 - Revisit if a route stops being dynamic (it would need to leave the matcher and keep the static
   policy alone) or if Next.js documents a static way to nonce or hash the inline RSC payload.
+
+## Amendment — 2026-12-06
+
+`/preview` was removed at go-live: `/rendez-vous/:token` is the only nonce route. `/` stays on the
+static policy of [0003](0003-keep-unsafe-inline-script-src.md) and now hosts the chatbot and the
+booking flow, whose model output is rendered as text only. `/` keeps `frame-ancestors 'self'`
+plus the Umami origin for the heatmap preview, and the chatbot and the booking flow go inert when
+the page is framed (`lib/browser/framing.ts`, `hooks/useIsFramed.ts`).

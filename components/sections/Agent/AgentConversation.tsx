@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
+import { useIsFramed } from '@/hooks/useIsFramed'
 import { BOOKING_OPEN_QUERY_KEY } from '@/lib/navigation/anchors'
 import {
   ASSISTANT_INTENT_EVENT,
@@ -67,6 +68,7 @@ export const AgentConversation = () => {
   const conversation = useAssistantConversation()
   const { ask, retry } = conversation
   const sending = conversation.status === ASSISTANT_CONVERSATION_STATUS.sending
+  const framed = useIsFramed()
 
   const [bookingOpen, setBookingOpen] = useState(false)
   const [notice, setNotice] = useState<ConversationNotice | null>(null)
@@ -170,7 +172,7 @@ export const AgentConversation = () => {
         />
       ) : (
         <>
-          <AgentSuggestions onSelect={handleQuestion} onBook={openBooking} disabled={sending} />
+          <AgentSuggestions onSelect={handleQuestion} onBook={openBooking} disabled={sending || framed} />
           <AgentComposer
             question={conversation.question}
             onQuestionChange={conversation.setQuestion}

@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
+import { useIsFramed } from '@/hooks/useIsFramed'
 import type { BookingSlot } from '@/lib/booking/availability'
 import { groupSlotsByDay } from '@/lib/booking/days'
 import { formatBookingDayLongLabel } from '@/lib/booking/labels'
@@ -79,10 +80,13 @@ const revealInView = (container: HTMLElement, reducedMotion: boolean): void => {
  * its history. Every step is a real form or a group of real buttons, the transcript is a polite live
  * region, focus moves to the control of the new step without scrolling it on its own (the flow
  * scrolls the page itself, so the two cannot fight), Escape abandons the flow, and the honeypot field
- * stays out of both the tab order and the accessibility tree.
+ * stays out of both the tab order and the accessibility tree. While the document is framed, every
+ * control of the flow renders natively disabled and Escape abandons nothing: the framed page stays the
+ * page visitors see, but it cannot answer, pick or send anything.
  */
 export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps) => {
   const flow = useBookingFlow()
+  const framed = useIsFramed()
   const flowRef = useRef<HTMLElement | null>(null)
 
   // One predictable focus move per step, once the question of that step is on screen: the field that
@@ -137,7 +141,7 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
       ref={flowRef}
       tabIndex={-1}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel()
+        if (event.key === 'Escape' && !framed) onCancel()
       }}
     >
       <ol className={styles.transcript} data-booking-transcript aria-live="polite" aria-relevant="additions text">
@@ -178,10 +182,10 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
 
             {flow.step === BOOKING_STEPS.consent ? (
               <div className={styles.actions}>
-                <Button size="lg" data-booking-focus onClick={flow.acceptConsent}>
+                <Button size="lg" data-booking-focus onClick={flow.acceptConsent} disabled={framed}>
                   {chatbot.consent.accept}
                 </Button>
-                <button type="button" className={styles.quiet} onClick={onDecline}>
+                <button type="button" className={styles.quiet} onClick={onDecline} disabled={framed}>
                   {chatbot.consent.decline}
                 </button>
               </div>
@@ -210,11 +214,12 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                     data-booking-focus
                     aria-invalid={fieldErrorText === null ? undefined : true}
                     aria-describedby={fieldErrorText === null ? undefined : `booking-${flow.step}-error`}
+                    disabled={framed}
                     onChange={(event) => flow.setFieldValue(event.target.value)}
                     onBlur={flow.blurStep}
                   />
                   {textField.optional ? (
-                    <button type="button" className={styles['skip-inline']} onClick={flow.skipStep}>
+                    <button type="button" className={styles['skip-inline']} onClick={flow.skipStep} disabled={framed}>
                       {chatbot.booking.steps.skip}
                     </button>
                   ) : null}
@@ -222,7 +227,7 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                     type="submit"
                     className={styles.send}
                     aria-label={agent.sendLabel}
-                    disabled={!flow.canContinue || confirming}
+                    disabled={!flow.canContinue || confirming || framed}
                   >
                     <ArrowRight aria-hidden="true" />
                   </button>
@@ -248,7 +253,7 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                       contactLinkLabel={chatbot.contactPageLinkLabel}
                     />
                   </p>
-                  <button type="button" className={styles.quiet} onClick={flow.retry}>
+                  <button type="button" className={styles.quiet} onClick={flow.retry} disabled={framed}>
                     {chatbot.error.retry}
                   </button>
                 </div>
@@ -280,9 +285,12 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                         dayLabel={chatbot.booking.slots.dayLabel}
                         timeLabel={interpolate(chatbot.booking.slots.timeLabel, { day: pickedDayLongLabel })}
                         dayGroupLabel={chatbot.booking.slots.dayGroupLabel}
-                        timeGroupLabel={interpolate(chatbot.booking.slots.timeGroupLabel, { day: pickedDayLongLabel })}
+                        timeGroupLabel={interpolate(chatbot.booking.slots.timeGroupLabel, {
+                          day: pickedDayLongLabel,
+                        })}
                         timezoneNote={chatbot.booking.slots.timezoneNote}
                         focusAnchor
+                        disabled={framed}
                         onPickDay={(dayKey) => setDayPick({ dayKey, slots: flow.slots })}
                         onPickTime={flow.chooseSlot}
                       />
@@ -300,6 +308,7 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                       type="button"
                       className={styles.chip}
                       data-booking-option={option}
+                      disabled={framed}
                       onClick={() => flow.chooseOption(option)}
                     >
                       {option}
@@ -307,7 +316,13 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                   </li>
                 ))}
                 <li>
-                  <button type="button" className={styles.chip} data-booking-skip onClick={flow.skipStep}>
+                  <button
+                    type="button"
+                    className={styles.chip}
+                    data-booking-skip
+                    disabled={framed}
+                    onClick={flow.skipStep}
+                  >
                     {chatbot.booking.steps.skip}
                   </button>
                 </li>
@@ -330,7 +345,7 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                         />
                       )}
                     </p>
-                    <button type="button" className={styles.quiet} onClick={flow.retry}>
+                    <button type="button" className={styles.quiet} onClick={flow.retry} disabled={framed}>
                       {chatbot.error.retry}
                     </button>
                   </div>
@@ -351,7 +366,7 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
                 <h3 className={styles.successTitle} data-booking-focus tabIndex={-1}>
                   {chatbot.booking.success.title}
                 </h3>
-                <button type="button" className={styles.quiet} onClick={onRestart}>
+                <button type="button" className={styles.quiet} onClick={onRestart} disabled={framed}>
                   {chatbot.booking.success.restart}
                 </button>
               </div>
@@ -374,7 +389,7 @@ export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps
       </div>
 
       {flow.step === BOOKING_STEPS.done ? null : (
-        <button type="button" className={styles.quiet} onClick={onCancel}>
+        <button type="button" className={styles.quiet} onClick={onCancel} disabled={framed}>
           {chatbot.booking.cancel}
         </button>
       )}

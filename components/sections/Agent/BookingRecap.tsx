@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@components/ui/Button'
+import { useIsFramed } from '@/hooks/useIsFramed'
 import { prefersReducedMotion } from '@/lib/browser/motion'
 import { chatbot } from '@/locales/fr/chatbot'
 import { type BookingEditChoice, type BookingRecapRow } from './data/bookingScript'
@@ -49,9 +50,11 @@ export type BookingRecapProps = {
  * ahead of the link in the DOM, Tab from the link would walk past it. From md up the chooser keeps
  * its old place under the action row and the focus stays on the link. The confirm button carries the
  * real state: it stays disabled until the consent is given and the slot is known to be free, which
- * makes a double confirmation impossible from the UI.
+ * makes a double confirmation impossible from the UI. While the document is framed, the edit link,
+ * the chooser and the confirm button render natively disabled, so a framed page can change nothing.
  */
 export const BookingRecap = ({ rows, choices, canConfirm, confirming, onEdit, onConfirm }: BookingRecapProps) => {
+  const framed = useIsFramed()
   const [choosing, setChoosing] = useState(false)
   /** True below the md breakpoint, where the chooser renders before the action row. */
   const [chooserFirst, setChooserFirst] = useState(false)
@@ -94,6 +97,7 @@ export const BookingRecap = ({ rows, choices, canConfirm, confirming, onEdit, on
               type="button"
               className={styles.chip}
               data-booking-edit={choice.key}
+              disabled={framed}
               onClick={() => {
                 setChoosing(false)
                 onEdit(choice.key)
@@ -139,14 +143,15 @@ export const BookingRecap = ({ rows, choices, canConfirm, confirming, onEdit, on
           className={styles['quiet-action']}
           aria-expanded={choosing}
           aria-controls={choosing ? CHOOSER_ID : undefined}
+          disabled={framed}
           onClick={() => setChoosing((current) => !current)}
         >
           {chatbot.booking.recap.edit}
         </button>
         <Button
           size="lg"
-          className={canConfirm && !confirming ? undefined : styles['button-disabled']}
-          disabled={!canConfirm || confirming}
+          className={canConfirm && !confirming && !framed ? undefined : styles['button-disabled']}
+          disabled={!canConfirm || confirming || framed}
           onClick={onConfirm}
         >
           {chatbot.booking.recap.confirm}

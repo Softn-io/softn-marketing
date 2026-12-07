@@ -32,8 +32,7 @@ Règles d'usage : le mot-clé principal apparaît naturellement dans le `title`,
 
 | Page | État | Intention visée | Rôle SEO |
 |---|---|---|---|
-| `/` écran « bientôt en ligne » | En ligne aujourd'hui | Navigationnelle (le visiteur cherche Softn.io) et découverte | Poser la marque et le thème (automatisation, agents IA) ; collecter les e-mails. Contenu mince : on n'attend pas de trafic générique |
-| `/` one-page complète | Plus tard | Commerciale / transactionnelle : « quelqu'un peut-il automatiser mes tâches ? » | Page principale pour *automatisation* et *agents IA*. Sections ancrées `#offres`, `#methode`, `#agent`, `#cesite`, `#faq`, `#appel` |
+| `/` one-page complète | En ligne | Commerciale / transactionnelle : « quelqu'un peut-il automatiser mes tâches ? » | Page principale pour *automatisation* et *agents IA*. Sections ancrées `#offres`, `#methode`, `#agent`, `#cesite`, `#faq`, `#appel` |
 | Pages légales (mentions, confidentialité, cookies) | Routes pas encore créées | Aucune | Aucun enjeu de trafic ; conformité uniquement (voir § 5) |
 | Guides et cas d'usage | Futur | Informationnelle (« comment automatiser… ») | Longue traîne : une requête par page, un lien vers l'appel découverte. À planifier après mesure des termes du § 2 |
 
@@ -56,7 +55,6 @@ Une page unique limite le nombre de requêtes ciblées : le SEO durable viendra 
 | Page | `robots` meta | `robots.txt` |
 |---|---|---|
 | `/` | `index, follow` | Autorisée |
-| `/preview` | `noindex, nofollow`, sans canonical | **Disallow** |
 | Pages légales | **Décision ouverte, à trancher par Mel** | Autorisées (voir ci-dessous) |
 
 ### Pages légales : `index, nofollow` ou `noindex` ?
@@ -68,7 +66,7 @@ Une page unique limite le nombre de requêtes ciblées : le SEO durable viendra 
 | Intérêt | Pages trouvables, signal de transparence | Aucun contenu de conformité dans l'index |
 | Limite | Contenu sans valeur SEO dans l'index | Pages moins trouvables hors du pied de page |
 
-Point de vigilance : `Disallow` dans `robots.txt` **empêche** Google de lire la balise `noindex` ; ne jamais combiner les deux pour une même page. Pour `/preview`, le `Disallow` est voulu (page de développement, aucun lien entrant), la balise `noindex` reste en filet de sécurité.
+Point de vigilance : `Disallow` dans `robots.txt` **empêche** Google de lire la balise `noindex` ; ne jamais combiner les deux pour une même page. Aucune route du site n'est en `Disallow` : `robots.txt` autorise tout le site.
 
 ## 6. Données structurées
 
@@ -83,20 +81,16 @@ Point de vigilance : `Disallow` dans `robots.txt` **empêche** Google de lire la
 - One-page : navigation par ancres vers les sections ; liens vers les pages légales dans le pied de page.
 - Chaque future page (guide, cas d'usage) : lien vers la page d'accueil avec une ancre descriptive (pas « cliquez ici ») et vers `#appel`.
 - Pages légales : lien de retour vers l'accueil.
-- Pas de lien vers `/preview`.
 
 ## 8. Écarts constatés
 
 Écarts entre les métadonnées existantes et ce brief (pas de réécriture proposée ici) :
 
 1. **Héritage depuis `app/layout.tsx`** : le layout définit `canonical: '/'`, `openGraph.url: '/'` et le `title`/`description` d'accueil comme valeurs par défaut. Toute page qui ne les surcharge pas (futures pages légales, futur guide) déclarerait la page d'accueil comme canonique, ce qui contredit la règle « une page indexée a sa propre URL canonique » (§ 4).
-2. **`/preview`** : `canonical: null` est correct, mais la page hérite quand même de `openGraph.url: '/'` et de l'OG du layout. Sans effet tant que la page est en `noindex`.
-3. **Pages légales** : `locales/fr/metadata.ts` ne porte aucune directive `robots` ; la décision du § 5 est ouverte.
-4. **`robots.txt` et `sitemap`** : `app/robots.ts` et `app/sitemap.ts` n'existent pas encore ; le `Disallow` de `/preview` du § 5 n'est donc pas appliqué.
-5. **Description du layout** : le `description` par défaut (`home.description`) annonce l'« Échange Spark » et un plan d'action alors que le site en ligne est l'écran « bientôt en ligne » ; la page `/` le surcharge correctement, donc écart sans effet sur `/`.
+2. **Pages légales** : `locales/fr/metadata.ts` ne porte aucune directive `robots` ; la décision du § 5 est ouverte.
 
 ## 9. Points ouverts pour Mel
 
 - Robots des pages légales (§ 5).
 - Validation des termes en hypothèse (§ 2), idéalement après une mesure réelle des volumes.
-- Date d'ouverture de la one-page complète, qui déclenche `FAQPage` et la révision des métadonnées d'accueil.
+- `FAQPage` sur la one-page complète, désormais en ligne (§ 6).

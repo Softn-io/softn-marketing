@@ -16,8 +16,8 @@
  * - The review-loop diagram of issue #13 still renders before the timeline, unchanged (the CSS
  *   split into per-component modules must not move its box).
  *
- * The suite runs against the production server the Playwright config builds and starts with
- * `ENABLE_PREVIEW_ROUTE=true` (see `playwright.config.ts`); the section renders on `/preview`.
+ * The suite runs against the production server the Playwright config builds and starts
+ * (see `playwright.config.ts`); the section renders on `/`.
  */
 import { expect, test, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
@@ -163,7 +163,7 @@ const expectStickyStacking = async (page: Page): Promise<void> => {
   // is covered by agentSection.spec.ts. Under `prefers-reduced-motion: reduce` the parallax
   // writes nothing and the blocks pin at their stylesheet offsets.
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
-  await page.goto('/preview')
+  await page.goto('/')
   await expect(timeline(page)).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   const geometry = await readGeometry(page)
@@ -246,7 +246,7 @@ const expectCaptionContrast = async (page: Page): Promise<void> => {
 
 /** One heading-hierarchy pass: a single page h1, a single section h2, five h3, nothing deeper. */
 const expectHeadingHierarchy = async (page: Page): Promise<void> => {
-  await page.goto('/preview')
+  await page.goto('/')
   await expect(section(page)).toBeVisible()
   const structure = await page.evaluate((methodId) => {
     const methodSection = document.getElementById(methodId)
@@ -287,7 +287,7 @@ test.describe('method timeline, desktop', () => {
 
   test('keeps the caption at AA contrast in both themes', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(timeline(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expectCaptionContrast(page)
@@ -299,7 +299,7 @@ test.describe('method timeline, desktop', () => {
 
   test('renders the diagram before the timeline, on the same section', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(section(page)).toBeVisible()
     const order = await page.evaluate((methodId) => {
       const methodSection = document.getElementById(methodId)
@@ -338,7 +338,7 @@ test.describe('method timeline, tablet', () => {
 
   test('keeps the caption at AA contrast in both themes', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(timeline(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expectCaptionContrast(page)
@@ -354,7 +354,7 @@ test.describe('method timeline, mobile', () => {
 
   test('keeps the caption at AA contrast in both themes', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(timeline(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await expectCaptionContrast(page)
@@ -366,7 +366,7 @@ test.describe('method timeline, reduced motion', () => {
 
   test('still stacks under prefers-reduced-motion: the pile is layout, not animation', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(timeline(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     const geometry = await readGeometry(page)

@@ -45,7 +45,6 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 240_000,
     env: {
-      ENABLE_PREVIEW_ROUTE: 'true',
       // The Route Handlers call their providers server-side, where page.route cannot intercept:
       // blanking every provider key (process.env wins over env files; lib/env/env treats '' as
       // unset) so no run can ever reach Google, Baserow or the model — or the Upstash

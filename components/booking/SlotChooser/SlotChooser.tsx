@@ -34,6 +34,12 @@ export type SlotChooserProps = {
    * never turns it on.
    */
   focusAnchor?: boolean | undefined
+  /**
+   * True when the caller wants every day and time button natively disabled: the chooser stays
+   * visible but takes no pick. Off by default, so the manage page and the unframed flow are
+   * unchanged.
+   */
+  disabled?: boolean | undefined
   /** Called with the key of the day the visitor picks. */
   onPickDay: (dayKey: string) => void
   /** Called with the slot the visitor picks. */
@@ -95,6 +101,7 @@ export const SlotChooser = ({
   timeGroupLabel,
   timezoneNote,
   focusAnchor,
+  disabled = false,
   onPickDay,
   onPickTime,
 }: SlotChooserProps) => {
@@ -135,6 +142,7 @@ export const SlotChooser = ({
               type="button"
               className={`${styles.day} ${day.key === pickedDayKey ? styles['day-picked'] : ''}`}
               aria-pressed={day.key === pickedDayKey}
+              disabled={disabled}
               {...(focusAnchor === true && day.key === pickedDayKey ? { 'data-booking-focus': true } : {})}
               onFocus={onDayFocus}
               onClick={() => onPickDay(day.key)}
@@ -157,6 +165,7 @@ export const SlotChooser = ({
                 type="button"
                 className={`${styles.time} ${slot.start === pickedSlotStart ? styles['time-picked'] : ''}`}
                 aria-pressed={slot.start === pickedSlotStart}
+                disabled={disabled}
                 data-booking-slot={slot.start}
                 onClick={() => onPickTime(slot)}
               >

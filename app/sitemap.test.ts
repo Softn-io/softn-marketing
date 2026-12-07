@@ -15,10 +15,4 @@ describe('sitemap', () => {
       `${SITE_URL}${SITE_ROUTES.cookiePolicy}`,
     ])
   })
-
-  it('keeps the gated preview page out of the list of indexable routes', () => {
-    const routes = sitemap()
-
-    expect(routes.some((entry) => entry.url.includes('/preview'))).toBe(false)
-  })
 })

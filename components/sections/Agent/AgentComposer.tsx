@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react'
+import { useIsFramed } from '@/hooks/useIsFramed'
 import { interpolate } from '@/lib/text/interpolate'
 import { ASSISTANT_QUESTION_MAX_LENGTH } from '@/schemas/assistantLimits'
 import { agent } from '@/locales/fr/agent'
@@ -39,9 +40,11 @@ export type AgentComposerProps = {
  * A real form gives Enter and the button the same submit path. The button stays disabled while the
  * field is empty, too long or a request is in flight, so a double submit cannot happen. The scope and
  * privacy notes describe the field (`aria-describedby`); the too-long error joins them and marks the
- * field invalid.
+ * field invalid. While the document is framed, the field and the send control are disabled: a framed
+ * page keeps the composer visible for the heatmap preview but cannot ask a question.
  */
 export const AgentComposer = ({ question, onQuestionChange, onSubmit, sending, tooLong }: AgentComposerProps) => {
+  const framed = useIsFramed()
   const empty = question.trim() === ''
   const describedBy = [SCOPE_NOTE_ID, PRIVACY_NOTE_ID, tooLong ? TOO_LONG_ID : null].filter(Boolean).join(' ')
 
@@ -66,6 +69,7 @@ export const AgentComposer = ({ question, onQuestionChange, onSubmit, sending, t
           onChange={(event) => onQuestionChange(event.target.value)}
           placeholder={agent.inputPlaceholder}
           autoComplete="off"
+          disabled={framed}
           aria-invalid={tooLong || undefined}
           aria-describedby={describedBy}
         />
@@ -73,7 +77,7 @@ export const AgentComposer = ({ question, onQuestionChange, onSubmit, sending, t
           type="submit"
           className={styles.send}
           aria-label={agent.sendLabel}
-          disabled={empty || tooLong || sending}
+          disabled={empty || tooLong || sending || framed}
         >
           <ArrowRight aria-hidden="true" />
         </button>

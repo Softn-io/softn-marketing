@@ -31,13 +31,18 @@ export type NonceContentSecurityPolicyOptions = ContentSecurityPolicyOptions & {
   themeScriptHash: string
 }
 
-/** Keeps the gated preview out of search indexes, independently of its document metadata. */
-const PREVIEW_NOINDEX_HEADER: HttpHeader = { key: 'X-Robots-Tag', value: 'noindex' }
-
 /** Default framing rule: no page may be framed. */
 const DEFAULT_FRAME_ANCESTORS = "'none'"
 
-/** Framing rule of the home page alone: the Umami dashboard previews its heatmaps in a frame. */
+/**
+ * Framing rule of the home page alone: the Umami dashboard previews its heatmaps in a frame.
+ *
+ * The page keeps every section visible when framed, but its interactive flows — the assistant
+ * (composer and suggestions) and the booking flow — go inert there and refuse their requests
+ * (detection and request guards in `lib/browser/framing.ts`, disabled controls through
+ * `hooks/useIsFramed.ts`), so a framed page cannot be used to clickjack a visitor into sending a
+ * question or a booking.
+ */
 export const HOME_FRAME_ANCESTORS = `'self' ${UMAMI_ORIGIN}`
 
 /** Browser features the site never uses; an empty allowlist denies them for every origin. */
@@ -153,16 +158,15 @@ export const buildNonceContentSecurityPolicy = ({
 
 /**
  * Builds the security header rules: one applied to every path, static assets included, an exact
- * `/` rule that widens `frame-ancestors` to the Umami dashboard, a `no-referrer` rule for the
- * booking manage page, and a preview-only rule that marks the gated page `noindex`.
+ * `/` rule that widens `frame-ancestors` to the Umami dashboard, and a `no-referrer` rule for the
+ * booking manage page.
  *
  * The global rule carries the static CSP; the routes `proxy.ts` covers also receive the nonce
  * policy, which decides there. The `/` rule comes after the global one, so its CSP overrides the
  * global policy for the home page alone — the source is exact, it matches no other path.
  * `Strict-Transport-Security` omits `preload` on purpose: preloading is a hard-to-reverse
- * commitment for the whole domain. `X-Robots-Tag` stays out of the global rule so no public page
- * carries it. The manage page's token lives in its URL, so a referrer never leaves it: its rule
- * overrides the global policy for that path alone.
+ * commitment for the whole domain. The manage page's token lives in its URL, so a referrer never
+ * leaves it: its rule overrides the global policy for that path alone.
  */
 export const buildSecurityHeaders = ({ isDev }: ContentSecurityPolicyOptions): HeaderRule[] => {
   return [
@@ -197,10 +201,6 @@ export const buildSecurityHeaders = ({ isDev }: ContentSecurityPolicyOptions): H
     {
       source: '/rendez-vous/:path*',
       headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
-    },
-    {
-      source: '/preview',
-      headers: [PREVIEW_NOINDEX_HEADER],
     },
   ]
 }

@@ -17,7 +17,7 @@
  * - **Structure (1.3.1 / 2.4.1 / 2.4.2 / 3.1.1)**: one `main`, one `h1`, heading levels that never
  *   skip upward, `lang="fr"` and a non-empty `<title>` on every route.
  * - **`prefers-reduced-motion: reduce` (2.3.3 / 2.2.2)**: no infinite animation runs anywhere on
- *   `/preview`, `/contact` and `/politique-de-confidentialite`, the Method diagram never enters
+ *   `/`, `/contact` and `/politique-de-confidentialite`, the Method diagram never enters
  *   its pinned scroll-driven mode, and the root keeps `scroll-behavior: auto`.
  * - **axe on states the standing suites never scan**: the whole one-page site at the 768 px
  *   viewport (the standing whole-page scans run at 1280 px), the consent preferences dialog open,
@@ -310,7 +310,7 @@ const mockBookingEndpoints = async (page: Page): Promise<void> => {
 
 /** Every routed page the audit walks; the signed manage link is built once at module load. */
 const ROUTES = [
-  { name: 'one-page site', route: '/preview' },
+  { name: 'one-page site', route: '/' },
   { name: 'contact', route: '/contact' },
   { name: 'mentions légales', route: '/mentions-legales' },
   { name: 'confidentialité', route: '/politique-de-confidentialite' },
@@ -320,7 +320,7 @@ const ROUTES = [
 ] as const
 
 /** Paths carrying entrance or scroll-driven motion; the reduced-motion check walks these. */
-const REDUCED_MOTION_PATHS = ['/preview', '/contact', '/politique-de-confidentialite'] as const
+const REDUCED_MOTION_PATHS = ['/', '/contact', '/politique-de-confidentialite'] as const
 
 const REDUCED_MOTION_ROUTES = ROUTES.filter(({ route }) => (REDUCED_MOTION_PATHS as readonly string[]).includes(route))
 
@@ -563,11 +563,11 @@ test.describe('wcag audit: keyboard focus visibility (2.4.7 + 1.4.11)', () => {
       }) => {
         await page.setViewportSize({ width, height: 800 })
         await seedStoredConsent(page)
-        await gotoWithTheme(page, scheme, '/preview')
+        await gotoWithTheme(page, scheme, '/')
         // The conversation island mounts after hydration and adds its controls to the tab order.
         await expect(page.locator('#agent-question')).toBeVisible()
         await awaitFonts(page)
-        await sweep(page, `preview ${name} (${scheme})`)
+        await sweep(page, `home ${name} (${scheme})`)
       })
     }
   }
@@ -656,7 +656,7 @@ test.describe('wcag audit: axe on the unscanned states (WCAG 2.1 A/AA)', () => {
 
     for (const scheme of SCHEMES) {
       test(`whole one-page site at 768px in ${scheme}, entrance settled`, async ({ page }) => {
-        await gotoWithTheme(page, scheme, '/preview')
+        await gotoWithTheme(page, scheme, '/')
         await expect(page.getByRole('main')).toBeVisible()
         await awaitFonts(page)
         await awaitRevealSettled(page)
@@ -664,7 +664,7 @@ test.describe('wcag audit: axe on the unscanned states (WCAG 2.1 A/AA)', () => {
         const results = await new AxeBuilder({ page }).withTags([...WCAG_AA_TAGS]).analyze()
         expect(
           results.violations,
-          `preview at 768px (${scheme}): ${String(results.violations.length)} violation(s)\n${violationLines(results.violations).join('\n')}`,
+          `home at 768px (${scheme}): ${String(results.violations.length)} violation(s)\n${violationLines(results.violations).join('\n')}`,
         ).toHaveLength(0)
       })
     }
@@ -676,7 +676,7 @@ test.describe('wcag audit: axe on the unscanned states (WCAG 2.1 A/AA)', () => {
     for (const scheme of SCHEMES) {
       test(`the preferences dialog open in ${scheme} is free of WCAG 2.1 A/AA violations`, async ({ page }) => {
         await seedStoredConsent(page)
-        await gotoWithTheme(page, scheme, '/preview')
+        await gotoWithTheme(page, scheme, '/')
         await page.getByRole('contentinfo').getByRole('button', { name: footer.cookieSettings }).click()
         const dialog = page.getByRole('dialog', { name: cookieBanner.preferences.title })
         await expect(dialog).toBeVisible()
@@ -714,7 +714,7 @@ test.describe('wcag audit: axe on the unscanned states (WCAG 2.1 A/AA)', () => {
       test(`the slot step in ${scheme} is free of WCAG 2.1 A/AA violations at full strictness`, async ({ page }) => {
         await seedStoredConsent(page)
         await mockBookingEndpoints(page)
-        await gotoWithTheme(page, scheme, '/preview')
+        await gotoWithTheme(page, scheme, '/')
         await expect(page.locator('#agent-question')).toBeVisible()
         await page.getByRole('button', { name: chatbot.suggestions.book }).click()
         await page.getByRole('button', { name: chatbot.consent.accept }).click()

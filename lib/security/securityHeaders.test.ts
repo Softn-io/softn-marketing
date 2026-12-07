@@ -105,14 +105,14 @@ describe('buildNonceContentSecurityPolicy', () => {
 
 describe('buildSecurityHeaders', () => {
   const rules = buildSecurityHeaders({ isDev: false })
-  const [globalRule, homeRule, manageRule, previewRule] = rules
+  const [globalRule, homeRule, manageRule] = rules
   const valueOf = (key: string) => globalRule?.headers.find((header) => header.key === key)?.value
   const cspOf = (rule: (typeof rules)[number] | undefined): string =>
     rule?.headers.find((header) => header.key === 'Content-Security-Policy')?.value ?? ''
 
   it('applies the static CSP and the other security headers to every path', () => {
-    expect(rules).toHaveLength(4)
-    expect(buildSecurityHeaders({ isDev: true })).toHaveLength(4)
+    expect(rules).toHaveLength(3)
+    expect(buildSecurityHeaders({ isDev: true })).toHaveLength(3)
     expect(globalRule?.source).toBe('/:path*')
     expect(valueOf('Content-Security-Policy')).toBe(buildStaticContentSecurityPolicy({ isDev: false }))
   })
@@ -138,14 +138,6 @@ describe('buildSecurityHeaders', () => {
         'frame-ancestors',
       ),
     ).toBe("frame-ancestors 'none'")
-  })
-
-  it('marks the preview route as noindex, and only the preview route', () => {
-    const noindexRules = rules.filter(({ headers }) => headers.some(({ key }) => key === 'X-Robots-Tag'))
-
-    expect(noindexRules.map(({ source }) => source)).toEqual(['/preview'])
-    expect(previewRule?.headers).toEqual([{ key: 'X-Robots-Tag', value: 'noindex' }])
-    expect(valueOf('X-Robots-Tag')).toBeUndefined()
   })
 
   it('sends no referrer from the manage page, without touching the other routes', () => {

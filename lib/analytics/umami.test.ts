@@ -64,10 +64,6 @@ describe('isUmamiExcludedPath', () => {
     expect(isUmamiExcludedPath(`${BOOKING_MANAGE_PATH}/secret-token`)).toBe(true)
   })
 
-  it('excludes the gated preview page', () => {
-    expect(isUmamiExcludedPath('/preview')).toBe(true)
-  })
-
   it('keeps every other path', () => {
     expect(isUmamiExcludedPath('/')).toBe(false)
     expect(isUmamiExcludedPath('/contact')).toBe(false)
@@ -127,6 +123,13 @@ describe('createUmamiInjector', () => {
     expect(recorder?.dataset.beforeSend).toBeUndefined()
   })
 
+  it('sets data-exclude-search on the tracker alone, so query strings never leave the origin', () => {
+    createUmamiInjector(environmentOf('/')).inject()
+
+    expect(scriptOf(UMAMI_TRACKER_SRC)?.getAttribute('data-exclude-search')).toBe('true')
+    expect(scriptOf(UMAMI_RECORDER_SRC)?.getAttribute('data-exclude-search')).toBeNull()
+  })
+
   it('injects the tracker before the recorder, so the API exists first', () => {
     createUmamiInjector(environmentOf('/')).inject()
 
@@ -151,8 +154,6 @@ describe('createUmamiInjector', () => {
     createUmamiInjector(environmentOf('/')).inject()
 
     expect(window.__umamiBeforeSend?.('pageview', { url: '/rendez-vous/secret-token' })).toBe(false)
-    expect(window.__umamiBeforeSend?.('pageview', { url: '/preview' })).toBe(false)
-    expect(window.__umamiBeforeSend?.('pageview', { url: '/preview/' })).toBe(false)
   })
 
   it('keeps a relative URL that points at an allowed path, resolved against the page origin', () => {
@@ -234,7 +235,7 @@ describe('createUmamiInjector', () => {
 
     scriptOf(UMAMI_TRACKER_SRC)?.dispatchEvent(new Event('load'))
 
-    env.location.pathname = '/preview'
+    env.location.pathname = '/rendez-vous/secret-token'
     expect(window.umami.getSession?.()).toBeUndefined()
   })
 

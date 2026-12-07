@@ -55,6 +55,7 @@ const renderChooser = (props: Partial<SlotChooserProps> = {}) =>
       timeGroupLabel={TEXT.timeGroupLabel}
       timezoneNote={TEXT.timezoneNote}
       focusAnchor={props.focusAnchor}
+      disabled={props.disabled}
       onPickDay={onPickDay}
       onPickTime={onPickTime}
     />,
@@ -233,6 +234,17 @@ describe('SlotChooser', () => {
     card.focus()
 
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('disables every day and time button when its caller asks for it, with no hand-set ARIA', () => {
+    renderChooser({ disabled: true })
+
+    const buttons = screen.getAllByRole('button')
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const button of buttons) {
+      expect((button as HTMLButtonElement).disabled).toBe(true)
+      expect(button.getAttribute('aria-disabled')).toBeNull()
+    }
   })
 
   it('leaves the row alone when the picked day is already inside it', () => {

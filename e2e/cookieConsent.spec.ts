@@ -387,7 +387,7 @@ test.describe('cookie consent — booking manage page footer (L1)', () => {
 })
 
 test.describe('cookie consent — footer control', () => {
-  for (const route of ['/', '/preview', '/politique-de-cookies']) {
+  for (const route of ['/', '/politique-de-cookies']) {
     test(`Gérer mes cookies opens the dialog on ${route} and keeps focus on return (Escape)`, async ({ page }) => {
       await seedConsent(page, recordDated(false, 0))
       await page.goto(route)
@@ -457,7 +457,7 @@ test.describe('cookie consent — no cookie, no third party', () => {
     await expect(banner(page)).toBeVisible()
     await bannerAccept(page).click()
     await expect(banner(page)).toHaveCount(0)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.waitForLoadState('networkidle')
     await footerCookieButton(page).click()
     await expect(dialog(page)).toBeVisible()

@@ -4,7 +4,7 @@
  *
  * Reference: `docs/design/project/Softn.io Site v3.dc.html`, `<section id="agent">` (an
  * authoritative reference file, opened as a `file://` URL; its `sc-*` templates expand at load).
- * Compared at 375, 768 and 1280 px against `section#assistant` on `/preview`: section box,
+ * Compared at 375, 768 and 1280 px against `section#assistant` on `/`: section box,
  * typography, chips, composer, decorative glow and dots. Differences larger than 2 px and any
  * color difference are written to `.orchestration/reports/qa/4b-reference-diffs.json`, and both
  * sections are screenshotted into the same folder for human review.
@@ -247,7 +247,7 @@ test.describe('agent shell vs design reference (informative)', () => {
       const reference = await readSection(page, 'section#agent')
 
       // The site section.
-      await page.goto('/preview')
+      await page.goto('/')
       const siteSection = page.locator(`section#${AGENT_ID}`)
       await expect(siteSection).toBeVisible()
       const site = await readSection(page, `section#${AGENT_ID}`)
@@ -270,7 +270,7 @@ test.describe('agent shell vs design reference (informative)', () => {
       await page
         .locator('section#agent')
         .screenshot({ path: resolve(REPORT_DIR, `4b-reference-agent-${viewport}.png`) })
-      await page.goto('/preview')
+      await page.goto('/')
       await siteSection.screenshot({ path: resolve(REPORT_DIR, `4b-site-agent-${viewport}.png`) })
 
       // Informational only: the diffs are read by the human from the report folder.

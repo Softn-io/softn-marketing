@@ -1,4 +1,4 @@
-# Proposition — Page « bientôt en ligne » (`/`) et métadonnées de `/preview`
+# Proposition — Page « bientôt en ligne » (`/`)
 
 À valider par Mel. Issue #86. Remplace le texte provisoire « Coming soon -> To be created by content-seo agent ».
 
@@ -51,14 +51,12 @@ Un canal validé existe : la page `/contact` (formulaire) et son titre « Écriv
 
 Justification : mots-clés « automatisation » et « agents IA » en tête de `title`, cohérents avec `metadataContent.home` ; la mention « bientôt en ligne » reste honnête. Ni « TPE et PME » ni « Échange Spark » ici, car l'offre n'est pas encore réservable. Longueurs comptées au caractère près ; à recompter au lint.
 
-## 6. Métadonnées de `/preview` (`noindex`, hors sitemap)
+## 6. Route `/preview` (supprimée)
 
-| Clé | Texte | Longueur | Justification |
-|---|---|---|---|
-| `preview.meta.title` | Aperçu \| Softn.io | 17 car. | Court, interne ; la page n'est pas indexée, aucune description nécessaire. |
+La route `/preview` et la clé `preview` de `locales/fr/metadata.ts` ont été supprimées à la mise en ligne : le site complet est servi sur `/`.
 
 ## Points pour Mel
 
 - Choisir les variantes du titre (A ou B) et de la phrase d'appui (A ou B).
 - Confirmer le lien « Écrivez-moi. » vers `/contact`, ou aucun lien.
-- Hypothèse : le titre de `/` est volontairement différent de `metadataContent.home` tant que le site complet n'est pas en ligne ; à rétablir au lancement.
+- Le titre de `/` est celui de `metadataContent.home` depuis la mise en ligne.

@@ -21,7 +21,7 @@ import { stubUmami, type UmamiHit } from './support/umamiStub'
  * Umami behind the consent gate (issue #24), verified end to end against the production build:
  *
  * - nothing ever requests the first-party proxy prefix `/m/*` nor the real Umami origin before any
- *   consent, after a refusal, on the excluded paths (`/rendez-vous/*`, `/preview`) even with
+ *   consent, after a refusal, on the excluded paths (`/rendez-vous/*`) even with consent granted,
  *   consent granted, nor after a withdrawal — neither on the same page (the `before-send` hook and
  *   the recorder guard read the stored record on every send) nor after a page load;
  * - after the audience consent is granted, the tracker and the recorder are requested through the
@@ -29,8 +29,8 @@ import { stubUmami, type UmamiHit } from './support/umamiStub'
  *   proxy serves no Umami auth or admin route;
  * - the framing policy keeps `frame-ancestors 'self' https://umami.softn.io` on `/` only, `'none'`
  *   everywhere else, and no `X-Frame-Options` is ever sent;
- * - the `data-umami-block` wrappers (Agent conversation, contact screen, waitlist form) change no
- *   landmark, no role and no focus order.
+ * - the `data-umami-block` wrappers (Agent conversation, contact screen) change no landmark, no
+ *   role and no focus order.
  *
  * Every test intercepts `/m/**` and `umami.softn.io/**` at the browser level and fulfils with a
  * stub (`e2e/support/umamiStub.ts`): no run, local or CI, ever reaches the real Umami instance, so
@@ -220,15 +220,6 @@ test.describe('Umami behind consent (issue #24)', () => {
     await expectSilent(page, hits)
   })
 
-  test('never loads Umami on the preview page, even with consent granted', async ({ page }) => {
-    const hits = await stubUmami(page)
-    await seedConsent(page, true)
-
-    await page.goto('/preview')
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expectSilent(page, hits)
-  })
-
   test('withdrawal stops the measurement at the latest on the next page load', async ({ page }) => {
     const hits = await stubUmami(page)
 
@@ -342,7 +333,7 @@ test.describe('Umami behind consent (issue #24)', () => {
     })
 
     test('every other path keeps frame-ancestors none, and no X-Frame-Options anywhere', async ({ page }) => {
-      for (const path of ['/contact', '/preview', '/rendez-vous/x', '/politique-de-cookies']) {
+      for (const path of ['/contact', '/rendez-vous/x', '/politique-de-cookies']) {
         const response = await page.request.get(path)
         const csp = response.headers()['content-security-policy'] ?? ''
 
@@ -356,7 +347,7 @@ test.describe('Umami behind consent (issue #24)', () => {
   test.describe('data-umami-block placement (issue #24, accessibility)', () => {
     test('the Agent wrapper is an inert div: no role, no tab stop, section structure unchanged', async ({ page }) => {
       await seedConsent(page, false)
-      await page.goto('/preview')
+      await page.goto('/')
 
       const agentSection = page.locator(`section#${SECTION_IDS.agent}`)
       await expect(agentSection).toHaveCount(1)
@@ -405,34 +396,6 @@ test.describe('Umami behind consent (issue #24)', () => {
 
       // The screen stays inside main, so the page landmarks are untouched by the attribute.
       await expect(page.locator('main').locator('div[data-umami-block="contact"]')).toHaveCount(1)
-    })
-
-    test('the waitlist root blocks the one form of the coming-soon page without taking focus', async ({ page }) => {
-      await seedConsent(page, false)
-      await page.goto('/')
-
-      const block = page.locator('div[data-umami-block="waitlist"]')
-      await expect(block).toHaveCount(1)
-      expect(await block.evaluate((el) => el.tagName)).toBe('DIV')
-      expect(await block.evaluate((el) => el.hasAttribute('role'))).toBe(false)
-      expect(await block.evaluate((el) => el.hasAttribute('tabindex'))).toBe(false)
-
-      // The form and its e-mail field stay exactly where they were, inside the block, inside main.
-      await expect(block.locator('form')).toHaveCount(1)
-      await expect(block.locator('input[type="email"]')).toBeVisible()
-      await expect(block.getByRole('button').first()).toBeVisible()
-      await expect(page.locator('main').locator('div[data-umami-block="waitlist"]')).toHaveCount(1)
-
-      // Focus order is unchanged: every focusable element of the block belongs to the form.
-      const focusablesInBlock = await block
-        .locator('a, button, textarea, input, select, [tabindex]:not([tabindex="-1"])')
-        .count()
-      const focusablesInForm = await block
-        .locator('form')
-        .locator('a, button, textarea, input, select, [tabindex]:not([tabindex="-1"])')
-        .count()
-      expect(focusablesInBlock).toBeGreaterThan(0)
-      expect(focusablesInForm).toBe(focusablesInBlock)
     })
   })
 })

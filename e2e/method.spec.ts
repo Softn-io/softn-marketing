@@ -12,14 +12,14 @@
  *   the four status sentences and the lane/gate/block custom properties through the whole
  *   choreography to completion (`--method-lane-live` reaches 1).
  * - On a narrow viewport the 180vh track is used and the capped travel still completes at the page
- *   end (the `/preview` page ends with this section).
+ *   end.
  * - With a tall element after the section — the situation of the real home page, where the
  *   timeline, agent, FAQ and booking sections follow — the pin releases when the track's bottom
  *   reaches the stage and the diagram still completes: the page-end cap must not be the only way
  *   progress reaches 1.
  *
- * The suite runs against the production server the Playwright config builds and starts with
- * `ENABLE_PREVIEW_ROUTE=true` (see `playwright.config.ts`); the section renders on `/preview`.
+ * The suite runs against the production server the Playwright config builds and starts
+ * (see `playwright.config.ts`); the section renders on `/`.
  */
 import { expect, test, type Locator, type Page } from './support/test'
 import { SECTION_IDS } from '../lib/navigation/anchors'
@@ -102,7 +102,7 @@ test.describe('method diagram, desktop', () => {
   test('reduced motion keeps the diagram static, collapsed and complete', async ({ page }) => {
     const problems = collectConsoleProblems(page)
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
 
     // The script never arms the pinned mode, so the track keeps its natural height.
     await expect(track(page)).not.toHaveAttribute('data-motion')
@@ -162,7 +162,7 @@ test.describe('method diagram, desktop', () => {
   test('motion allowed pins the stage and drives the choreography to completion', async ({ page }) => {
     const problems = collectConsoleProblems(page)
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(track(page)).toHaveAttribute('data-motion', 'scroll')
     await page.evaluate(() => document.fonts.ready)
 
@@ -208,7 +208,7 @@ test.describe('method diagram, desktop', () => {
 
   test('a tall element after the section does not stop the diagram completing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(track(page)).toHaveAttribute('data-motion', 'scroll')
     await page.evaluate(() => document.fonts.ready)
 
@@ -253,7 +253,7 @@ test.describe('method diagram, narrow', () => {
   test('pins on a 180vh track and completes at the page end', async ({ page }) => {
     const problems = collectConsoleProblems(page)
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(track(page)).toHaveAttribute('data-motion', 'scroll')
     await page.evaluate(() => document.fonts.ready)
 
@@ -263,8 +263,8 @@ test.describe('method diagram, narrow', () => {
     expect(geometry.stageHeight, 'the narrow stage sizes to its content').toBeLessThan(844)
     expect(Math.abs(geometry.trackHeight - 844 * 1.8), 'the narrow track is 180vh').toBeLessThanOrEqual(2)
 
-    // On /preview the section ends the page, so the travel is capped by the scroll the page has
-    // left: progress must still reach 1 exactly at the page end.
+    // With the later home sections after the diagram, the page has scroll left beyond the track:
+    // progress must still reach 1 by the page end.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     await nextFrame(page)
     await expect(statusRegion(page)).toHaveText(method.loop.status.live)
@@ -287,7 +287,7 @@ test.describe('method diagram, tablet', () => {
   test('keeps the wide drawing at 18px labels on a content-sized pinned stage', async ({ page }) => {
     const problems = collectConsoleProblems(page)
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(track(page)).toHaveAttribute('data-motion', 'scroll')
     await page.evaluate(() => document.fonts.ready)
 
@@ -383,7 +383,7 @@ test.describe('method diagram, tablet boundary', () => {
   test('64rem keeps the tablet layout in both orientations and still completes', async ({ page }) => {
     const problems = collectConsoleProblems(page)
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(track(page)).toHaveAttribute('data-motion', 'scroll')
     await page.evaluate(() => document.fonts.ready)
 

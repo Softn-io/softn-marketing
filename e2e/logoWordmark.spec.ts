@@ -3,8 +3,8 @@
  * (GitHub issue #115, verification loop 5).
  *
  * `Logo` owns the whole typography of the wordmark and replaced the five copies that used to
- * duplicate it (site `Header`, the mobile drawer's repeated top row, the coming-soon header, the
- * coming-soon giant decorative wordmark and the manage page's `MinimalHeader`). What a browser
+ * duplicate it (site `Header`, the mobile drawer's repeated top row, the manage page's
+ * `MinimalHeader`, and the two copies of the now-unrouted coming-soon screen). What a browser
  * proves here, at the values the callers used to hardcode:
  *
  * - Every logo link keeps the one accessible name from `nav.logo.ariaLabel`, whose first words are
@@ -15,10 +15,6 @@
  *   the package's `text-title-md` (20 px, weight 700, -0.02em, display face, foreground colour,
  *   suffix in the brand vivid), and the link itself carries none of it — no caller sizes the
  *   wordmark any more.
- * - The `hero` step keeps the pre-existing approved clamp(56px, 14vw, 168px) with the moved
- *   `--softn-font-weight-title-lg` / `--softn-font-line-height-display-xl` /
- *   `--softn-font-letter-spacing-display-xl` values; each is resolved through the engine from a
- *   package token, so the moved values are a token audit too (role contract 4a-1).
  */
 import { expect, test, type Page } from './support/test'
 import { seedStoredConsent } from './support/consent'
@@ -38,8 +34,7 @@ const WORDMARK_TEXT = `${nav.logo.name}${nav.logo.suffix}`
 
 /** Paths of the surfaces that render a logo link in a header, and the label the report names. */
 const SURFACES = [
-  { label: 'site header', path: '/preview' },
-  { label: 'coming-soon page', path: '/' },
+  { label: 'site header', path: '/' },
   { label: 'manage page', path: '/rendez-vous/not-a-signed-token' },
 ] as const
 
@@ -128,26 +123,16 @@ const focusEscaped = (page: Page, dialog: boolean): Promise<boolean> =>
   }, dialog)
 
 /**
- * Walks the Tab order until the logo link takes it, then asserts its focus indicator.
- *
- * `strict` expects the site's own 2 px ring (every header stylesheet but the coming-soon one styles
- * `:focus-visible`); without it, only a visible indicator is required — the coming-soon logo link
- * currently falls back to the browser-default ring (`outline: auto`, still visible): reported as a
- * defect in the QA report, `.orchestration/reports/qa/qa-115.md` (loop 5, logo links).
+ * Walks the Tab order until the logo link takes it, then asserts its focus indicator:
+ * the site's own 2 px ring (every header stylesheet styles `:focus-visible`; the one coming-soon
+ * exception of the QA-115 report is gone with the unrouted screen).
  */
-const expectLogoRing = async (page: Page, dialog: boolean, strict: boolean): Promise<void> => {
+const expectLogoRing = async (page: Page, dialog: boolean): Promise<void> => {
   for (let stop = 0; stop < 25; stop += 1) {
     const ring = await nextTabStopRing(page)
     if ((await focusedAriaLabel(page)) === nav.logo.ariaLabel) {
-      if (strict) {
-        expect(ring.outlineStyle, 'keyboard focus is ringed by the page styles').toBe('solid')
-        expect(Number.parseFloat(ring.outlineWidth), 'the ring is at least 2 px').toBeGreaterThanOrEqual(2)
-      } else {
-        expect(
-          ring.outlineStyle,
-          'keyboard focus shows a visible indicator (the site ring or the browser default)',
-        ).not.toBe('none')
-      }
+      expect(ring.outlineStyle, 'keyboard focus is ringed by the page styles').toBe('solid')
+      expect(Number.parseFloat(ring.outlineWidth), 'the ring is at least 2 px').toBeGreaterThanOrEqual(2)
       return
     }
     expect(await focusEscaped(page, dialog), 'the Tab order reaches the logo link before leaving').toBe(false)
@@ -174,10 +159,8 @@ for (const surface of SURFACES) {
       await page.goto(surface.path)
       await expect(page.getByRole('main')).toBeVisible()
 
-      // The coming-soon header's stylesheet styles no `:focus-visible` for its wordmark link, so
-      // only the browser-default ring shows there (reported as a defect in the QA report); every
-      // other surface carries the site's own 2 px token ring.
-      await expectLogoRing(page, false, surface.path !== '/')
+      // Every live header stylesheet styles `:focus-visible`: the site's own 2 px token ring.
+      await expectLogoRing(page, false)
     })
 
     test('the wordmark carries the whole typography, the link carries none of it', async ({ page }) => {
@@ -225,7 +208,7 @@ for (const surface of SURFACES) {
 test.describe('logo link (mobile drawer)', () => {
   test('the drawer repeats the logo link, named and ringed', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 })
-    await page.goto('/preview')
+    await page.goto('/')
 
     const burger = page.getByRole('button', { name: nav.menu.ariaLabel })
     await burger.click()
@@ -257,52 +240,5 @@ test.describe('logo link (mobile drawer)', () => {
       }
     }
     throw new Error('the drawer logo link never took the focus within 25 Tab stops')
-  })
-})
-
-test.describe('the hero step of the wordmark (coming-soon decorative copy)', () => {
-  test('keeps the approved clamp and the moved token values, resolved from the package', async ({ page }) => {
-    await page.goto('/')
-    await expect(page.getByRole('main')).toBeVisible()
-    await page.evaluate(() => document.fonts.ready)
-
-    const hero = JSON.parse(
-      (await page.evaluate(styleOf('main', 'div[aria-hidden="true"] > span'))) ?? 'null',
-    ) as WordmarkStyle | null
-    expect(hero, 'the decorative wordmark span exists').not.toBeNull()
-
-    // The pre-existing approved fluid size, at the audited viewport its ceiling branch wins.
-    expect(hero?.fontSize, 'the hero step is the approved clamp(56px, 14vw, 168px)').toBe(168)
-    expect(firstFamily(hero?.fontFamily ?? ''), 'the hero step renders the display face').toContain('zalando')
-    // The moved values, each proven to be a package token value resolved by the engine.
-    expect(hero?.fontWeight, 'the hero weight is --softn-font-weight-title-lg').toBe(
-      await page.evaluate(tokenProbe('--softn-font-weight-title-lg', 'fontWeight')),
-    )
-    expect(hero?.lineHeight, 'the hero line-height is --softn-font-line-height-display-xl').toBeCloseTo(
-      await page.evaluate(() => {
-        const probe = document.createElement('span')
-        probe.style.fontSize = '100px'
-        probe.style.lineHeight = 'var(--softn-font-line-height-display-xl)'
-        document.body.appendChild(probe)
-        const s = getComputedStyle(probe)
-        const ratio = Number.parseFloat(s.lineHeight) / Number.parseFloat(s.fontSize)
-        probe.remove()
-        return ratio
-      }),
-      3,
-    )
-    expect(hero?.letterSpacing, 'the hero tracking is --softn-font-letter-spacing-display-xl').toBeCloseTo(
-      await page.evaluate(() => {
-        const probe = document.createElement('span')
-        probe.style.fontSize = '100px'
-        probe.style.letterSpacing = 'var(--softn-font-letter-spacing-display-xl)'
-        document.body.appendChild(probe)
-        const s = getComputedStyle(probe)
-        const ratio = Math.abs(Number.parseFloat(s.letterSpacing)) / Number.parseFloat(s.fontSize)
-        probe.remove()
-        return ratio
-      }),
-      4,
-    )
   })
 })

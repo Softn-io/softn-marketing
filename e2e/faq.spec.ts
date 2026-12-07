@@ -1,5 +1,5 @@
 /**
- * E2E coverage for the FAQ section (`components/sections/FAQ`, issue #20) on `/preview`.
+ * E2E coverage for the FAQ section (`components/sections/FAQ`, issue #20) on `/`.
  *
  * The unit tests of the component already prove the rendered tree (jsdom) and the server markup;
  * this suite proves what only a real browser shows:
@@ -15,8 +15,8 @@
  * - `prefers-reduced-motion: reduce` disables the height, color and opacity transitions the
  *   component declares;
  * - the section carries its own `FAQPage` JSON-LD, matching the visible copy (the home page
- *   structured data, its absence of `FAQPage` included, belongs to `e2e/seo.spec.ts`);
- * - no request leaves localhost: the preview must not touch Umami or Fillout before consent.
+ *   structured data, FAQPage included, belongs to `e2e/seo.spec.ts`);
+ * - no request leaves localhost: the page must not touch Umami or Fillout before consent.
  *
  * Copy comes from `locales/fr/faq.ts` / `locales/fr/hero.ts`, never hardcoded.
  */
@@ -67,10 +67,10 @@ const forceTheme = async (page: Page, scheme: Scheme): Promise<void> => {
   ] as const)
 }
 
-/** Loads the one-page preview and waits until the theme has actually been applied. */
-const gotoPreviewWithTheme = async (page: Page, scheme: Scheme): Promise<void> => {
+/** Loads the one-page home and waits until the theme has actually been applied. */
+const gotoHomeWithTheme = async (page: Page, scheme: Scheme): Promise<void> => {
   await forceTheme(page, scheme)
-  await page.goto('/preview')
+  await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
 }
 
@@ -153,7 +153,7 @@ const paintedBackground = (page: Page, locatorAnswer: string): Promise<[number, 
 test.describe('faq: structure and behaviour', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize(DESKTOP)
-    await gotoPreviewWithTheme(page, 'dark')
+    await gotoHomeWithTheme(page, 'dark')
     await expect(section(page)).toBeVisible()
   })
 
@@ -259,7 +259,7 @@ test.describe('faq: themes, contrast and hover (WCAG 1.4.3 / 1.4.11)', () => {
   for (const scheme of SCHEMES) {
     test(`question, answer, + mark and hover color keep AA contrast (${scheme})`, async ({ page }) => {
       await page.setViewportSize(DESKTOP)
-      await gotoPreviewWithTheme(page, scheme)
+      await gotoHomeWithTheme(page, scheme)
       await awaitFonts(page)
 
       // First panel open by default: the answer is readable and measurable.
@@ -345,7 +345,7 @@ test.describe('faq: themes, contrast and hover (WCAG 1.4.3 / 1.4.11)', () => {
 
     test(`axe reports no WCAG 2.1 A/AA violation inside #faq (${scheme})`, async ({ page }) => {
       await page.setViewportSize(DESKTOP)
-      await gotoPreviewWithTheme(page, scheme)
+      await gotoHomeWithTheme(page, scheme)
       await awaitFonts(page)
       const results = await new AxeBuilder({ page })
         .withTags([...WCAG_AA_TAGS])
@@ -392,7 +392,7 @@ test.describe('faq: motion', () => {
 
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize(DESKTOP)
-    await gotoPreviewWithTheme(page, 'dark')
+    await gotoHomeWithTheme(page, 'dark')
     await expect(section(page)).toBeVisible()
   })
 
@@ -413,7 +413,7 @@ test.describe('faq: motion', () => {
 
   test('prefers-reduced-motion: reduce disables every accordion transition', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(section(page)).toBeVisible()
     for (const transition of await readTransitions(page)) {
       expect(
@@ -428,7 +428,7 @@ test.describe('faq: structured data (FAQPage)', () => {
   test('serves one FAQPage block from the section, identical to the visible questions and answers', async ({
     page,
   }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(section(page)).toBeVisible()
 
     // The block is rendered by the section itself, so it exists wherever the FAQ does.
@@ -453,7 +453,7 @@ test.describe('faq: structured data (FAQPage)', () => {
   })
 
   test('serves exactly one FAQPage block per page, beside the layout ProfessionalService block', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(section(page)).toBeVisible()
 
     // Page-level view: the section's block is the only FAQPage of the document, the layout's
@@ -479,7 +479,7 @@ test.describe('faq: consent', () => {
       if (!local) external.push(request.url())
     })
     await page.setViewportSize(DESKTOP)
-    await gotoPreviewWithTheme(page, 'dark')
+    await gotoHomeWithTheme(page, 'dark')
     await triggers(page).nth(2).click()
     await triggers(page).nth(0).click()
     expect(external, `requests that left localhost: ${external.join(', ')}`).toHaveLength(0)

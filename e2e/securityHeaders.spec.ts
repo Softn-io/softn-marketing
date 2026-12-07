@@ -11,10 +11,10 @@ const EXPECTED_HEADERS = [
 ] as const
 
 /** Routes that carry the static policy of `next.config.ts` alone. */
-const STATIC_PATHS = ['/', '/robots.txt', '/sitemap.xml', '/page-inexistante', '/rendez-vous/a/b', '/PREVIEW'] as const
+const STATIC_PATHS = ['/', '/robots.txt', '/sitemap.xml', '/page-inexistante', '/rendez-vous/a/b'] as const
 
 /** Routes where `proxy.ts` serves the per-request nonce policy instead of the static one. */
-const NONCE_PATHS = ['/preview', '/rendez-vous/not-a-signed-token'] as const
+const NONCE_PATHS = ['/rendez-vous/not-a-signed-token'] as const
 
 /** The `'sha256-…'` source that lets the shared inline theme script run under the nonce policy. */
 const THEME_SCRIPT_HASH = cspHashSourceOf(themeInitScript)
@@ -79,7 +79,10 @@ const switchThemeAndAssert = async (page: Page): Promise<void> => {
 }
 
 test.describe('security headers', () => {
-  test('every security header is served on both pages, a static chunk and the favicon', async ({ page, request }) => {
+  test('every security header is served on the home page, a static chunk and the favicon', async ({
+    page,
+    request,
+  }) => {
     const chunks = new Set<string>()
     page.on('response', (response) => {
       if (/\/_next\/static\/.*\.js$/.test(response.url())) chunks.add(response.url())
@@ -88,9 +91,7 @@ test.describe('security headers', () => {
     expect(chunks.size).toBeGreaterThan(0)
 
     const [chunk] = [...chunks]
-    // The coming-soon home page and the gated one-page preview: both routes answer with the
-    // same security headers (the preview is served under ENABLE_PREVIEW_ROUTE in this suite).
-    for (const url of ['/', '/preview', chunk ?? '', '/favicon.ico']) {
+    for (const url of ['/', chunk ?? '', '/favicon.ico']) {
       const response = await request.get(url)
       expect(response.ok(), url).toBe(true)
       for (const name of EXPECTED_HEADERS) {
@@ -100,19 +101,17 @@ test.describe('security headers', () => {
     }
   })
 
-  test('X-Robots-Tag: noindex guards the preview route only, never the home page', async ({ request }) => {
+  test('the home page stays indexable and the removed preview route answers 404', async ({ request }) => {
     const home = await request.get('/')
     expect(home.ok()).toBe(true)
-    // The coming-soon home page must stay indexable: no X-Robots-Tag anywhere in its answer.
+    // The home page is the production site, indexable: no X-Robots-Tag anywhere in its answer.
     expect(home.headers()['x-robots-tag']).toBeUndefined()
 
-    const preview = await request.get('/preview')
-    expect(preview.ok()).toBe(true)
-    // Header-level noindex, independent of the route's own <meta name="robots">.
-    expect(preview.headers()['x-robots-tag']).toBe('noindex')
+    const removed = await request.get('/preview')
+    expect(removed.status()).toBe(404)
   })
 
-  test('the policy blocks nothing the one-page preview needs and no third party is requested', async ({ page }) => {
+  test('the policy blocks nothing the one-page home needs and no third party is requested', async ({ page }) => {
     const violations: string[] = []
     const origins = new Set<string>()
     page.on('console', (message) => {
@@ -120,17 +119,16 @@ test.describe('security headers', () => {
     })
     page.on('request', (req) => origins.add(new URL(req.url()).origin))
 
-    // The theme toggle (and its inline script) lives on the one-page preview: exercising it there
-    // keeps proving the CSP lets the page's own scripts run. The coming-soon home page's
-    // third-party budget is asserted in `e2e/comingSoon.spec.ts`.
-    await page.goto('/preview', { waitUntil: 'networkidle' })
+    // The theme toggle (and its inline script) lives on the home page: exercising it there
+    // keeps proving the CSP lets the page's own scripts run.
+    await page.goto('/', { waitUntil: 'networkidle' })
     await page.getByRole('button', { name: /Passer au mode/ }).click()
 
     expect(violations).toEqual([])
     expect([...origins]).toEqual([new URL(page.url()).origin])
   })
 
-  test('the coming-soon home page loads with zero securitypolicyviolation and no console error', async ({ page }) => {
+  test('the home page loads and hydrates with zero securitypolicyviolation and no console error', async ({ page }) => {
     /*
      * Zod v4 probes its JIT support with `Function("")` at module init, which the production CSP
      * (`script-src` without `unsafe-eval`) refuses on the home page. The listener is
@@ -148,6 +146,8 @@ test.describe('security headers', () => {
     page.on('pageerror', (error) => consoleErrors.push(String(error)))
 
     await page.goto('/', { waitUntil: 'networkidle' })
+    // Hydration: the theme toggle is a client island, and its click must switch the theme.
+    await switchThemeAndAssert(page)
 
     const violations = await violationsOf(page)
     expect(violations, 'CSP violations fired on the home page').toEqual([])
@@ -165,6 +165,9 @@ test.describe('script-src-attr none and the per-request nonce policy', () => {
       expect(policies.length, path).toBe(1)
       expect(scriptSrcOf(policies[0] ?? ''), path).toBe(STATIC_SCRIPT_SRC)
       expect(directiveOf(policies[0] ?? '', 'script-src-attr'), path).toBe("script-src-attr 'none'")
+      // No nonce and no header-level noindex on the static routes.
+      expect(policies[0], path).not.toContain("'nonce-")
+      expect(response.headers()['x-robots-tag'], path).toBeUndefined()
     }
   })
 
@@ -196,27 +199,29 @@ test.describe('script-src-attr none and the per-request nonce policy', () => {
       expect(response.headers()['referrer-policy'], path).toBe(
         path.startsWith('/rendez-vous') ? 'no-referrer' : 'strict-origin-when-cross-origin',
       )
-      expect(response.headers()['x-robots-tag'], path).toBe(path === '/preview' ? 'noindex' : undefined)
+      expect(response.headers()['x-robots-tag'], path).toBeUndefined()
     })
   }
 
   test('the nonce is fresh on every request', async ({ request }) => {
-    const first = nonceOf(noncePolicyOf(await request.get('/preview')))
-    const second = nonceOf(noncePolicyOf(await request.get('/preview')))
+    const first = nonceOf(noncePolicyOf(await request.get('/rendez-vous/not-a-signed-token')))
+    const second = nonceOf(noncePolicyOf(await request.get('/rendez-vous/not-a-signed-token')))
 
     expect(first).not.toBe(second)
   })
 
   test('a prefetch request to a nonce route is left to the static policy', async ({ request }) => {
-    const response = await request.get('/preview', { headers: { 'next-router-prefetch': '1' } })
+    const response = await request.get('/rendez-vous/not-a-signed-token', {
+      headers: { 'next-router-prefetch': '1' },
+    })
     const policies = contentSecurityPoliciesOf(response)
 
     expect(policies.length).toBe(1)
     expect(scriptSrcOf(policies[0] ?? '')).toBe(STATIC_SCRIPT_SRC)
   })
 
-  test('the trailing-slash forms answer a header-less 308 before any policy applies', async ({ request }) => {
-    for (const path of ['/preview/', '/rendez-vous/abc/'] as const) {
+  test('the trailing-slash form answers a header-less 308 before any policy applies', async ({ request }) => {
+    for (const path of ['/rendez-vous/abc/'] as const) {
       const response = await request.get(path, { maxRedirects: 0 })
 
       expect(response.status(), path).toBe(308)
@@ -241,22 +246,6 @@ test.describe('script-src-attr none and the per-request nonce policy', () => {
     expect(cspMessages, 'CSP console messages').toEqual([])
   })
 
-  test('the preview hydrates with zero securitypolicyviolation under the nonce policy', async ({ page }) => {
-    await collectViolations(page)
-    const consoleErrors: string[] = []
-    page.on('console', (message) => {
-      if (message.type() === 'error') consoleErrors.push(message.text())
-    })
-    page.on('pageerror', (error) => consoleErrors.push(String(error)))
-
-    await page.goto('/preview', { waitUntil: 'networkidle' })
-    // Hydration: the theme toggle is a client island, and its click must switch the theme.
-    await switchThemeAndAssert(page)
-
-    expect(await violationsOf(page), 'CSP violations on the preview under the nonce policy').toEqual([])
-    expect(consoleErrors, 'console errors on the preview under the nonce policy').toEqual([])
-  })
-
   test('the manage page hydrates with zero securitypolicyviolation under the nonce policy', async ({ page }) => {
     await collectViolations(page)
     const cspMessages: string[] = []
@@ -266,8 +255,8 @@ test.describe('script-src-attr none and the per-request nonce policy', () => {
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(String(error)))
 
-    // No `networkidle`: the page's link prefetches keep the network busy, and their 404s on the
-    // coming-soon routes are unrelated console noise.
+    // No `networkidle`: the page's link prefetches keep the network busy, so the wait would never
+    // settle; any 404 a prefetch hits is unrelated console noise.
     await page.goto('/rendez-vous/not-a-signed-token')
     // Hydration: the theme toggle is a client island, and its click must switch the theme.
     await switchThemeAndAssert(page)

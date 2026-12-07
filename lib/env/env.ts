@@ -138,10 +138,9 @@ const altchaHmacKey = z.preprocess(blankToUndefined, z.string().min(32).optional
  * Server-side environment schema, validated at every `readEnv` call. Every
  * consumer goes through this module — never `process.env` directly.
  *
- * The Baserow keys are optional: the build, the tests and the preview route
- * must work without them, and the Baserow helper reports a server error when
- * they are unset. They stay server-side and must never be prefixed with
- * `NEXT_PUBLIC_`.
+ * The Baserow keys are optional: the build and the tests must work without them, and the Baserow
+ * helper reports a server error when they are unset. They stay server-side and must never be
+ * prefixed with `NEXT_PUBLIC_`.
  *
  * `MISTRAL_API_KEY` is optional for the same reason: without it the assistant
  * route answers with its generic error instead of calling Mistral AI. It is a
@@ -184,7 +183,6 @@ const altchaHmacKey = z.preprocess(blankToUndefined, z.string().min(32).optional
  */
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  ENABLE_PREVIEW_ROUTE: z.enum(['true', 'false']).default('false'),
   BASEROW_API_URL: baserowApiUrl,
   BASEROW_TOKEN: optionalString,
   BASEROW_WAITLIST_TABLE_ID: optionalString,

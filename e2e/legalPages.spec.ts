@@ -18,7 +18,7 @@
  *   probe method as `e2e/designTokens.spec.ts`. Reading measures (`max-inline-size` in `ch`) are
  *   exempt: they are set by the copy's width in characters, not by the token scale. Font families
  *   are checked against the two families the package declares instead of a value set;
- * - the footer also closes `/contact` and the gated `/preview` page, with the same four links;
+ * - the footer also closes `/contact` and the home page, with the same four links;
  * - the sitemap lists the three legal routes.
  *
  * No third party is reachable from these pages: any non-localhost request fails the consent test.
@@ -533,8 +533,8 @@ test.describe('the shared footer closes the other chrome pages', () => {
     }
   })
 
-  test('/preview closes with the footer too', async ({ page }) => {
-    await page.goto('/preview')
+  test('the home page closes with the footer too', async ({ page }) => {
+    await page.goto('/')
     const contentinfo = page.getByRole('contentinfo')
     await expect(contentinfo).toBeVisible()
     const footerNav = contentinfo.getByRole('navigation', { name: footer.nav.ariaLabel })
