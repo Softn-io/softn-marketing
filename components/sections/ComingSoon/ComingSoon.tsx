@@ -1,9 +1,11 @@
 import Link from 'next/link'
+import { FooterNav } from '@components/layout/Footer'
+import { Logo } from '@components/ui/Logo'
 import { PointerGlow } from '@components/ui/PointerGlow'
 import { ThemeToggle } from '@components/ui/ThemeToggle'
 import { joinWaitlist } from '@/actions/joinWaitlist'
-import { SECTION_IDS } from '@/lib/anchors'
-import { interpolate } from '@/lib/interpolate'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
+import { interpolate } from '@/lib/text/interpolate'
 import { comingSoon } from '@/locales/fr/comingSoon'
 import { nav } from '@/locales/fr/hero'
 import { WaitlistForm } from './WaitlistForm'
@@ -13,12 +15,14 @@ const copyright = interpolate(comingSoon.footer.copyright, { year: String(new Da
 
 /**
  * Coming-soon home page: header with the wordmark and the theme toggle, the left-aligned launch
- * copy and giant decorative wordmark, the waitlist form and the copyright footer, over the hero's
- * shared pointer glow and brand orbs.
+ * copy and giant decorative wordmark, the waitlist form and the footer with the copyright and the
+ * links to the contact page and the three legal pages, over the hero's shared pointer glow and brand
+ * orbs.
  *
  * Server component: only the theme toggle and the form are client islands. Every string comes from
- * `locales/fr/comingSoon.ts` and `locales/fr/hero.ts`; the footer's Contact and legal links are
- * omitted because their routes do not exist yet.
+ * `locales/fr/comingSoon.ts`, `locales/fr/hero.ts` and, in the footer, `locales/fr/footer.ts`. The
+ * footer keeps its own tighter shape — the launch screen sits in one full-height column — and
+ * renders the site's shared `FooterNav`.
  */
 export const ComingSoon = () => {
   return (
@@ -31,13 +35,8 @@ export const ComingSoon = () => {
         <div className={styles['backdrop-fade']} />
       </div>
       <header className={styles.header}>
-        <Link
-          href="/"
-          aria-label={nav.logo.ariaLabel}
-          className={`${styles.wordmark} font-display text-title-md text-foreground`}
-        >
-          {nav.logo.name}
-          <span className="text-brand-vivid">{nav.logo.suffix}</span>
+        <Link href="/" aria-label={nav.logo.ariaLabel} className={styles.wordmark}>
+          <Logo />
         </Link>
         <ThemeToggle />
       </header>
@@ -49,10 +48,9 @@ export const ComingSoon = () => {
           </p>
           <div
             aria-hidden="true"
-            className={`${styles['wordmark-large']} ${styles.reveal} ${styles['reveal-delay-1']} font-display text-foreground`}
+            className={`${styles['wordmark-large']} ${styles.reveal} ${styles['reveal-delay-1']}`}
           >
-            {nav.logo.name}
-            <span className="text-brand-vivid">{nav.logo.suffix}</span>
+            <Logo size="hero" />
           </div>
           <h1
             className={`${styles.title} ${styles.reveal} ${styles['reveal-delay-2']} font-display text-display-sm text-foreground sm:text-display-md`}
@@ -71,7 +69,8 @@ export const ComingSoon = () => {
         </div>
       </main>
       <footer className={styles.footer}>
-        <p className="text-body-sm">{copyright}</p>
+        <p className={`${styles.copyright} text-body-sm`}>{copyright}</p>
+        <FooterNav />
       </footer>
     </div>
   )

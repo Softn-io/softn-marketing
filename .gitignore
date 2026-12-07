@@ -8,6 +8,7 @@
 # testing
 /coverage
 .lighthouseci
+/.vitest/
 
 # next.js
 /.next/
@@ -57,3 +58,5 @@ next-env.d.ts
 # playwright
 /playwright-report/
 /test-results/
+.env*
+!.env.example

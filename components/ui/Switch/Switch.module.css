@@ -1,0 +1,98 @@
+/*
+ * Shareable switch, built on the Base UI Switch primitive. Its look reproduces the Altcha
+ * contact-form switch from the same tokens: the shared track geometry (height icon-size-md, width
+ * space-10, padding space-1, thumb size icon-size-md minus twice the padding, pill radius), the
+ * input background, the `--softn-border-active` border, the input focus ring on keyboard focus, and
+ * the checked state.
+ *
+ * The border keeps its colour on hover, so the boundary the user just aimed at stays where it is and
+ * the box never shifts; the pointer cursor and the focus ring carry the interaction cue. The checked
+ * state is told by the track fill and the thumb position.
+ *
+ * `--softn-border-active` is a solid core violet and not the package's translucent input border,
+ * which measured 1.55:1 in dark and 2.04:1 in light against the dialog surface, under the 3:1
+ * non-text target; the active border measures 4.43:1 and 7.10:1.
+ */
+
+.switch {
+  --switch-border-width: 1px;
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  inline-size: var(--softn-space-10);
+  block-size: var(--softn-icon-size-md);
+  padding: var(--softn-space-1);
+  border: var(--switch-border-width) solid var(--softn-border-active);
+  border-radius: var(--softn-radius-pill);
+  background-color: var(--softn-input-background);
+  cursor: pointer;
+  transition:
+    background-color var(--softn-duration-micro) var(--softn-easing-out),
+    border-color var(--softn-duration-micro) var(--softn-easing-out);
+}
+
+/*
+ * Hover leaves the border as it is: the resting solid already clears the non-text target, and a
+ * hover colour would either weaken it or move the boundary the user just aimed at. The pointer
+ * cursor and the focus ring carry the interaction cue.
+ */
+
+.switch:focus-visible {
+  outline: 2px solid var(--softn-input-border-focus);
+  outline-offset: 2px;
+}
+
+.switch[data-checked] {
+  background-color: var(--softn-brand-vivid);
+}
+
+.thumb {
+  display: block;
+  flex: none;
+  inline-size: calc(var(--softn-icon-size-md) - var(--softn-space-1) * 2);
+  block-size: calc(var(--softn-icon-size-md) - var(--softn-space-1) * 2);
+  border-radius: var(--softn-radius-pill);
+  background-color: var(--softn-input-border-strong);
+  transition:
+    transform var(--softn-duration-micro) var(--softn-easing-out),
+    background-color var(--softn-duration-micro) var(--softn-easing-out);
+}
+
+.switch[data-checked] .thumb {
+  /*
+   * Travel = track width minus its two borders and its two paddings, minus the thumb. The border
+   * width is a local custom property, so a border change moves the thumb with it.
+   */
+  transform: translateX(
+    calc(
+      var(--softn-space-10) - var(--switch-border-width) * 2 - var(--softn-space-1) * 2 -
+        (var(--softn-icon-size-md) - var(--softn-space-1) * 2)
+    )
+  );
+  background-color: var(--softn-brand-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .thumb {
+    transition: none;
+  }
+}
+
+/*
+ * Forced colours: the browser replaces the palette, so the thumb is pinned to the text colour to
+ * stay visible, and the state is told by its position alone. The checked selector is listed
+ * explicitly so its higher specificity does not keep the brand border in this mode.
+ */
+@media (forced-colors: active) {
+  .switch,
+  .switch[data-checked] {
+    border-color: ButtonText;
+  }
+
+  .thumb {
+    background-color: ButtonText;
+  }
+}

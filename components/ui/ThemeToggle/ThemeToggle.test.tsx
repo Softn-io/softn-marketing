@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nav } from '@/locales/fr/hero'
-import { THEME_STORAGE_KEY } from '@/lib/theme'
+import { THEME_STORAGE_KEY } from '@/lib/browser/theme'
 import { ThemeToggle } from './ThemeToggle'
 
 type MediaListener = () => void

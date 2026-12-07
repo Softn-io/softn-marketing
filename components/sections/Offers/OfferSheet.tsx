@@ -4,8 +4,11 @@ import { Dialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
 import type { MouseEvent, RefObject } from 'react'
 import { Button } from '@components/ui/Button'
-import { SECTION_IDS } from '@/lib/anchors'
-import { interpolate } from '@/lib/interpolate'
+import { useHasPaintedOnce } from '@/hooks/useHasPaintedOnce'
+import { SECTION_IDS } from '@/lib/navigation/anchors'
+import { ringlessFinalFocus } from '@/lib/focus/ringlessFinalFocus'
+import { interpolate } from '@/lib/text/interpolate'
+import { isPlainLeftClick } from '@/lib/browser/pointer'
 import { ASSISTANT_NAME } from '@/locales/fr/chatbot'
 import { offers } from '@/locales/fr/offers'
 import { OFFER_TONES, type OfferId, type OfferTone } from './OfferCard'
@@ -36,10 +39,6 @@ const TONE_TEXT: Record<OfferTone, string> = {
 const GAINS_HEADING_ID = 'offer-sheet-gains'
 const PHASES_HEADING_ID = 'offer-sheet-phases'
 const WHO_HEADING_ID = 'offer-sheet-who'
-
-/** Modifier keys and non-primary buttons keep the native link behaviour (new tab, download, context menu). */
-const isPlainLeftClick = (event: MouseEvent<HTMLElement>): boolean =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
 type OfferSheetContentProps = {
   offerId: OfferId
@@ -146,16 +145,26 @@ const OfferSheetContent = ({ offerId, tone, onFollowCta }: OfferSheetContentProp
  * scroll and outside interaction, traps focus, closes on Escape or on the icon-only close control,
  * and returns focus to the card that opened it. The dialog root stays mounted between openings so
  * the section can run a pending call-to-action navigation after the close completes.
+ *
+ * Loaded through `next/dynamic` from {@link Offers}: only the cards ship with the page, and this
+ * module, Base UI included, arrives on the first intent or open.
  */
 export const OfferSheet = ({ offerId, finalFocus, onClose, onFollowCta, onCloseComplete }: OfferSheetProps) => {
+  const hasPaintedOnce = useHasPaintedOnce()
+  const handleFinalFocus = ringlessFinalFocus(finalFocus)
+
   const handleOpenChange = (open: boolean): void => {
     if (!open) onClose()
   }
 
   return (
-    <Dialog.Root open={offerId !== null} onOpenChange={handleOpenChange} onOpenChangeComplete={onCloseComplete}>
+    <Dialog.Root
+      open={hasPaintedOnce && offerId !== null}
+      onOpenChange={handleOpenChange}
+      onOpenChangeComplete={onCloseComplete}
+    >
       <Dialog.Portal>
-        <Dialog.Popup className={styles.popup} aria-modal="true" finalFocus={finalFocus}>
+        <Dialog.Popup className={styles.popup} aria-modal="true" finalFocus={handleFinalFocus}>
           {offerId === null ? null : (
             <OfferSheetContent offerId={offerId} tone={OFFER_TONES[offerId]} onFollowCta={onFollowCta} />
           )}

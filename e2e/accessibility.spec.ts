@@ -12,7 +12,7 @@
  *
  * ## Page states covered
  *
- * - The full one-page site on `/preview` (header + hero + offers), analysed as a whole, in dark and in
+ * - The full one-page site on `/` (header + every section), analysed as a whole, in dark and in
  *   light theme (default desktop viewport), once the finite entrance animations (the hero reveal)
  *   have settled, and again under `prefers-reduced-motion: reduce` where no animation runs at all.
  * - Header, scoped with `AxeBuilder#include`, in dark and in light theme, at a mobile viewport:
@@ -23,9 +23,9 @@
  * - Header again, at a desktop viewport, in dark and in light theme, **with the scroll-revealed
  *   booking call to action showing** (`ScrollRevealCta`): at the top of the page that CTA is hidden
  *   and out of the accessibility tree, so the analyses above never measure its contrast. Tall filler
- *   sections are injected before hydration (the preview page holds only the hero, which is not
- *   enough scroll distance to push `#hero-cta` out of the viewport), the hero CTA
- *   is scrolled above the viewport, and the settled `header` landmark is analysed.
+ *   sections are injected before hydration so the scroll distance does not depend on the page's own
+ *   length, the hero CTA is scrolled above the viewport, and the settled `header` landmark is
+ *   analysed.
  *
  * The no-JavaScript rendering of the header CTA is *not* analysed here: axe-core is injected by
  * running script in the page, which a `javaScriptEnabled: false` context refuses. That state's
@@ -60,11 +60,12 @@
  * the WCAG 2.1 A/AA tags fails the test and must be fixed in application code, not silenced here.
  */
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-import { HERO_CTA_ID } from '../lib/anchors'
+import { expect, test, type Page } from './support/test'
+import { awaitConsentUiSettled } from './support/consent'
+import { HERO_CTA_ID, SECTION_IDS } from '../lib/navigation/anchors'
 import { hero, nav } from '../locales/fr/hero'
 
-/** localStorage key the inline theme script reads; same contract as `lib/theme`. */
+/** localStorage key the inline theme script reads; same contract as `lib/browser/theme`. */
 const THEME_STORAGE_KEY = 'softn-theme'
 
 /** The machine-checkable WCAG 2.1 A and AA rule tags. */
@@ -113,7 +114,10 @@ const assertNoViolations = (results: AnalysisResults, scope: string): void => {
  * Runs the configured analysis and fails with a readable, mapped list of violations
  * (id, impact, help, node targets) instead of the raw result object.
  */
-const expectNoViolations = async (builder: AxeBuilder, scope: string): Promise<void> => {
+const expectNoViolations = async (page: Page, builder: AxeBuilder, scope: string): Promise<void> => {
+  // The consent banner (issue #23) is part of every audited page: wait for its entrance animation
+  // to settle, so axe never composites a text painted mid-fade (same guidance as the reveals).
+  await awaitConsentUiSettled(page)
   assertNoViolations(await builder.analyze(), scope)
 }
 
@@ -123,10 +127,10 @@ const forceTheme = async (page: Page, scheme: Scheme): Promise<void> => {
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [THEME_STORAGE_KEY, scheme] as const)
 }
 
-/** Loads the one-page preview and waits until the theme has actually been applied (settled attribute). */
+/** Loads the one-page home and waits until the theme has actually been applied (settled attribute). */
 const gotoHomeWithTheme = async (page: Page, scheme: Scheme): Promise<void> => {
   await forceTheme(page, scheme)
-  await page.goto('/preview')
+  await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
 }
 
@@ -151,7 +155,7 @@ const awaitRevealSettled = async (page: Page): Promise<void> => {
   })
 }
 
-test.describe('accessibility: one-page preview (WCAG 2.1 AA)', () => {
+test.describe('accessibility: one-page home (WCAG 2.1 AA)', () => {
   for (const scheme of SCHEMES) {
     test(`whole page in ${scheme} theme, after the entrance has settled`, async ({ page }) => {
       await gotoHomeWithTheme(page, scheme)
@@ -229,11 +233,15 @@ test.describe('accessibility: one-page preview (WCAG 2.1 AA)', () => {
     test(`whole page in ${scheme} theme, reduced motion`, async ({ page }) => {
       await forceTheme(page, scheme)
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
       await expect(page.getByRole('main')).toBeVisible()
       await awaitFonts(page)
-      await expectNoViolations(new AxeBuilder({ page }).withTags([...WCAG_AA_TAGS]), `home (${scheme}, reduced motion)`)
+      await expectNoViolations(
+        page,
+        new AxeBuilder({ page }).withTags([...WCAG_AA_TAGS]),
+        `home (${scheme}, reduced motion)`,
+      )
     })
   }
 })
@@ -248,6 +256,7 @@ test.describe('accessibility: header (WCAG 2.1 AA)', () => {
       await expect(burger(page)).toHaveAttribute('aria-expanded', 'false')
       await awaitFonts(page)
       await expectNoViolations(
+        page,
         new AxeBuilder({ page }).withTags([...WCAG_AA_TAGS]).include('header'),
         `header landmark, drawer closed (${scheme})`,
       )
@@ -262,6 +271,7 @@ test.describe('accessibility: header (WCAG 2.1 AA)', () => {
       await expect.poll(() => drawer(page).evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
       await awaitFonts(page)
       await expectNoViolations(
+        page,
         new AxeBuilder({ page }).withTags([...WCAG_AA_TAGS]).include("[role='dialog']"),
         `header drawer open (${scheme})`,
       )
@@ -305,7 +315,7 @@ test.describe('accessibility: header with the revealed booking CTA (WCAG 2.1 AA)
         window.scrollTo(0, window.scrollY + el.getBoundingClientRect().bottom + 40)
       }, HERO_CTA_ID)
       await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'visible')
-      const cta = page.getByRole('link', { name: CTA_LONG })
+      const cta = page.locator('header').getByRole('link', { name: CTA_LONG })
       await expect(cta).toBeVisible()
       await awaitFonts(page)
       // Settled: the entrance and the CTA's own fade are over, so axe measures painted contrast,
@@ -333,5 +343,46 @@ test.describe('accessibility: header with the revealed booking CTA (WCAG 2.1 AA)
           .join(' | ')}`,
       ).toBe(true)
     })
+  }
+})
+
+test.describe('accessibility: "Ce site" section (WCAG 2.1 AA)', () => {
+  const WIDTHS = [
+    { name: 'mobile', width: 375 },
+    { name: 'tablet', width: 768 },
+    { name: 'desktop', width: 1280 },
+  ] as const
+
+  for (const scheme of SCHEMES) {
+    for (const { name, width } of WIDTHS) {
+      test(`#coulisses landmark at ${width}px (${scheme} theme)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 })
+        await gotoHomeWithTheme(page, scheme)
+        // The section is a region named by its single h2; its tab list and its details must all be
+        // in the analysed tree, so the scan waits for the interactive part, not just the main.
+        const scoped = page.locator(`#${SECTION_IDS.thisSite}`)
+        await expect(scoped.getByRole('tablist')).toBeVisible()
+        await expect(scoped.getByRole('tabpanel')).toBeVisible()
+        await awaitFonts(page)
+        await expectNoViolations(
+          page,
+          new AxeBuilder({ page }).withTags([...WCAG_AA_TAGS]).include(`#${SECTION_IDS.thisSite}`),
+          `"Ce site" section (${scheme}, ${name})`,
+        )
+        // Non-vacuity: axe must have measured the section's own text for contrast, so "0
+        // violations" cannot mean "axe never looked inside #coulisses".
+        const results = await new AxeBuilder({ page })
+          .withTags(['wcag2aa'])
+          .include(`#${SECTION_IDS.thisSite}`)
+          .analyze()
+        const contrast = results.passes.find((rule) => rule.id === 'color-contrast')
+        expect(contrast, 'axe reported no color-contrast passes at all').toBeTruthy()
+        const contrastNodes = contrast?.nodes ?? []
+        expect(
+          contrastNodes.length,
+          `axe measured no color-contrast node inside #${SECTION_IDS.thisSite}`,
+        ).toBeGreaterThanOrEqual(6)
+      })
+    }
   }
 })

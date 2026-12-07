@@ -1,8 +1,37 @@
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { HERO_CTA_ID } from '../lib/anchors'
-import { interpolate } from '../lib/interpolate'
+import { AxeBuilder } from '@axe-core/playwright'
+import {
+  expect,
+  newGuardedContext,
+  test,
+  webkit,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from './support/test'
+import { seedStoredConsent } from './support/consent'
+import { HERO_CTA_ID, type SectionId } from '../lib/navigation/anchors'
+import { interpolate } from '../lib/text/interpolate'
 import { ASSISTANT_NAME } from '../locales/fr/chatbot'
 import { hero, nav } from '../locales/fr/hero'
+import { offers } from '../locales/fr/offers'
+import {
+  dispatchTouchPath,
+  launchMobileEngine,
+  MOBILE_ENGINES,
+  stripUpgradeInsecureRequestsOnContext,
+  type MobileEngineDevice,
+  type MobileEngineType,
+} from './support/mobileEngines'
+
+/*
+ * The consent banner sits on top of the page until answered (issue #23, Mel's decision) and covers
+ * the drawer and sheet controls at mobile widths. Every test here seeds a valid stored choice
+ * first; the banner itself is covered by `cookieConsent.spec.ts`.
+ */
+test.beforeEach(async ({ page }) => {
+  await seedStoredConsent(page)
+})
 
 // Expected copy comes from the locale source, never hardcoded (QA rule for this suite).
 const SKIP_LINK = nav.skipLink
@@ -15,18 +44,22 @@ const LOGO = nav.logo.ariaLabel
 const HERO_PRIMARY = hero.cta.primary
 const HERO_SECONDARY = hero.cta.secondary
 const HERO_INDICATOR = interpolate(hero.agentPrompt, { assistantName: ASSISTANT_NAME })
+const AGENT_NAME = interpolate(nav.items.agent, { assistantName: ASSISTANT_NAME })
 
 const NAV_LINKS = [
   { label: nav.items.offers, aria: nav.itemsAria.offers, id: 'services' },
   { label: nav.items.method, aria: nav.itemsAria.method, id: 'methode' },
   {
-    label: interpolate(nav.items.agent, { assistantName: ASSISTANT_NAME }),
+    label: AGENT_NAME,
     aria: interpolate(nav.itemsAria.agent, { assistantName: ASSISTANT_NAME }),
     id: 'assistant',
   },
   { label: nav.items.thisSite, aria: nav.itemsAria.thisSite, id: 'coulisses' },
   { label: nav.items.faq, aria: nav.itemsAria.faq, id: 'faq' },
 ]
+
+/** Same WCAG 2.1 A/AA tag set as the coming-soon suite's axe audits. */
+const WCAG_AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] as const
 
 /**
  * Common prefix of the two theme-toggle accessible names, read off the locale instead of hardcoding
@@ -48,6 +81,12 @@ const header = (page: Page) => page.locator('header')
 const burger = (page: Page) => page.locator('header button[aria-expanded]')
 const drawer = (page: Page) => page.getByRole('dialog', { name: BURGER })
 const themeToggle = (page: Page) => page.getByRole('button', { name: TOGGLE_NAME })
+/**
+ * The header's booking link, scoped to the header. The #appel section's CTA (issue #21) shares the
+ * same accessible names, so the desktop suites must not ask the page for the link by role name.
+ */
+const headerCta = (page: Page, name: string, { exact = false }: { exact?: boolean } = {}) =>
+  header(page).getByRole('link', { name, exact })
 
 /** Accessible name of the element that currently holds focus (aria-label wins over text). */
 const focusedName = (page: Page) =>
@@ -77,6 +116,56 @@ const injectSections = async (page: Page) => {
       document.body.append(wrapper)
     })
   })
+}
+
+/**
+ * Distance between a section's top edge and the reading band's top edge (`scroll-padding-top`), in
+ * pixels: zero when the section starts exactly where the reader reads from.
+ */
+const sectionOffset = (page: Page, id: SectionId): Promise<number> =>
+  page.evaluate((sectionId) => {
+    const section = document.getElementById(sectionId)
+    if (section === null) throw new Error(`section ${sectionId} missing`)
+    const padding = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+    return section.getBoundingClientRect().top - padding
+  }, id)
+
+/**
+ * Waits until a section really sits at the reading band. The browser applies a fragment in the URL,
+ * and every scroll the suite writes, against the layout of that moment: the method diagram's pinned
+ * track adds 250vh to the page when it hydrates and the self-hosted fonts swap in after load, so a
+ * measurement taken before those shifts lands somewhere else. Polling the section's own box is what
+ * makes the wait independent of them.
+ */
+const expectAtReadingBand = async (page: Page, id: SectionId): Promise<void> => {
+  await expect
+    .poll(async () => Math.abs(await sectionOffset(page, id)), {
+      message: `#${id} must sit at the reading band, not where the pre-hydration layout put it`,
+    })
+    .toBeLessThanOrEqual(2)
+}
+
+/**
+ * Scrolls the reader to a section the way the visitor would — a wheel gesture, not a programmatic
+ * jump — and waits for the navigation to highlight it. The scroll is retried for the same reason
+ * `expectAtReadingBand` waits: the page grows under the reader. The wait is on the highlighted link
+ * itself, the product's own state, never on a timer.
+ */
+const scrollToSection = async (page: Page, id: SectionId): Promise<void> => {
+  const viewport = page.viewportSize() ?? { width: 1280, height: 800 }
+  await page.mouse.move(viewport.width / 2, viewport.height / 2)
+  await expect
+    .poll(
+      async () => {
+        const delta = Math.round(await sectionOffset(page, id))
+        if (Math.abs(delta) > 2) await page.mouse.wheel(0, delta)
+        return page.evaluate(
+          () => document.querySelector("header nav a[aria-current='location']")?.getAttribute('href') ?? null,
+        )
+      },
+      { message: `the reading position must reach #${id} and be highlighted` },
+    )
+    .toBe(`#${id}`)
 }
 
 /**
@@ -131,7 +220,7 @@ const headerBoxes = (page: Page): Promise<HeaderBoxes> =>
     return {
       contentRight,
       toggle: box(toggleSelector) ?? { left: Number.NaN, right: Number.NaN },
-      cta: box("header a[href='#reservation']"),
+      cta: box("header [data-state] a[href='#assistant']"),
     }
   }, `header button[aria-label^='${TOGGLE_PREFIX}']`)
 
@@ -139,7 +228,7 @@ test.describe('header: desktop', () => {
   test.use({ viewport: DESKTOP })
 
   test('landmarks: one banner, labelled nav, main target of the skip link', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(page.getByRole('banner')).toHaveCount(1)
     await expect(page.getByRole('navigation', { name: MAIN_NAV })).toBeVisible()
     await expect(page.locator('main#main')).toHaveCount(1)
@@ -147,7 +236,7 @@ test.describe('header: desktop', () => {
   })
 
   test('skip link is the first Tab stop, becomes visible and targets #main', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     const skip = page.getByRole('link', { name: SKIP_LINK })
     await expect(skip).toHaveAttribute('href', '#main')
     // The skip link sits fully above the viewport until it receives focus.
@@ -164,14 +253,14 @@ test.describe('header: desktop', () => {
   test('Tab order: skip link, logo, five nav links, theme toggle, then the hero links while the header CTA is hidden', async ({
     page,
   }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     // The wrapper ships `data-state="hidden"` in the server HTML (ScrollRevealCta, PR #75 review) and
     // the client adds `inert` right after hydration: the header CTA is out of the tab order and out
     // of the accessibility tree from the first frame (`visibility: hidden` does that on its own) —
     // there is no visible pre-hydration state to settle away from any more. The ninth stop is
     // therefore the hero's primary call to action.
     await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'hidden')
-    await expect(page.getByRole('link', { name: CTA_LONG })).toHaveCount(0)
+    await expect(headerCta(page, CTA_LONG)).toHaveCount(0)
     const names: string[] = []
     for (let i = 0; i < 11; i += 1) {
       await page.keyboard.press('Tab')
@@ -191,7 +280,7 @@ test.describe('header: desktop', () => {
   })
 
   test('nav accessible names start with the visible text (WCAG 2.5.3)', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     const links = page.getByRole('navigation', { name: MAIN_NAV }).getByRole('link')
     await expect(links).toHaveCount(5)
     for (let i = 0; i < 5; i += 1) {
@@ -204,7 +293,7 @@ test.describe('header: desktop', () => {
   })
 
   test('focus is visibly ringed on logo, nav link and the CTAs', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     // Tab stops at the top of the page: skip link, logo, 5 nav links, theme toggle, then the hero's
     // primary CTA — the header CTA ships hidden in the server render and the client adds `inert`
     // after hydration (ScrollRevealCta), so it is not the ninth stop until the hero CTA has scrolled
@@ -235,26 +324,26 @@ test.describe('header: desktop', () => {
 
   test('header stays stuck to the top while scrolling', async ({ page }) => {
     await injectSections(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await page.evaluate(() => window.scrollTo(0, 1500))
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000)
     const top = await header(page).evaluate((el) => el.getBoundingClientRect().top)
     expect(top).toBe(0)
-    await expect(page.getByRole('link', { name: CTA_LONG })).toBeVisible()
+    await expect(headerCta(page, CTA_LONG)).toBeVisible()
   })
 
   test('header CTA stays hidden and inert while the hero CTA is on screen, reveals once it scrolls out of view', async ({
     page,
   }) => {
     await injectSections(page)
-    await page.goto('/preview')
+    await page.goto('/')
     const wrapper = page.locator('header [data-state]')
     const heroCta = page.locator(`#${HERO_CTA_ID}`)
     // The hero CTA is on screen: ScrollRevealCta hides its wrapper, so the page never shows two CTAs at once.
     await expect(heroCta).toBeVisible()
     await expect(wrapper).toHaveAttribute('data-state', 'hidden')
     await expect(wrapper).toHaveJSProperty('inert', true)
-    await expect(page.locator("header a[href='#reservation']")).toBeHidden()
+    await expect(page.locator("header [data-state] a[href='#assistant']")).toBeHidden()
     // Scrolling the hero CTA fully above the viewport reveals the header CTA again.
     await page.evaluate((id) => {
       const el = document.getElementById(id)
@@ -263,30 +352,37 @@ test.describe('header: desktop', () => {
     }, HERO_CTA_ID)
     await expect(wrapper).toHaveAttribute('data-state', 'visible')
     await expect(wrapper).toHaveJSProperty('inert', false)
-    await expect(page.getByRole('link', { name: CTA_LONG })).toBeVisible()
+    await expect(headerCta(page, CTA_LONG)).toBeVisible()
   })
 
-  test('revealed header CTA click dispatches no listener, does not throw and sets #reservation', async ({ page }) => {
+  test('revealed header CTA click does not throw and sets #assistant', async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await injectSections(page)
-    await page.goto('/preview')
-    // The header CTA is only clickable once the hero CTA has scrolled out of view (ScrollRevealCta).
+    await page.goto('/')
+    // The self-hosted fonts swap after load and move every text block: measure the hero CTA
+    // against the settled layout (the same swap moves the sections the scroll-spy reads).
+    await page.evaluate(() => document.fonts.ready)
+    // The header CTA is only clickable once the hero CTA has scrolled out of view (ScrollRevealCta),
+    // and the reveal has to have landed before the click reads the wrapper's box.
     await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'hidden')
-    await page.evaluate((id) => {
-      const el = document.getElementById(id)
-      if (el === null) throw new Error('hero CTA missing')
-      window.scrollTo(0, window.scrollY + el.getBoundingClientRect().bottom + 40)
-    }, HERO_CTA_ID)
-    await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'visible')
-    await page.getByRole('link', { name: CTA_LONG }).click()
-    await expect(page).toHaveURL(/#reservation$/)
+    await revealHeaderCta(page)
+    /*
+     * `scroll: 'none'`: the click must not move the page. The CTA sits inside the sticky header, at the
+     * top of the viewport, inside the `scroll-padding-top` band the stylesheet keeps clear for the
+     * header — so the action's own scroll-into-view treats it as out of view and re-centers it, a
+     * ~400 px scroll back up. That brings the hero CTA on screen again, ScrollRevealCta hides the
+     * header CTA again, and the click, retried against an invisible target, could only end on the test
+     * timeout. The revealed position is this test's premise, so the click is taken where it is painted.
+     */
+    await headerCta(page, CTA_LONG).click({ scroll: 'none' })
+    await expect(page).toHaveURL(/#assistant$/)
     expect(errors).toEqual([])
   })
 
   test('in-page links update the URL hash and mark the target section active', async ({ page }) => {
     await injectSections(page)
-    await page.goto('/preview')
+    await page.goto('/')
     const nav = page.getByRole('navigation', { name: MAIN_NAV })
     await expect(nav.locator('[aria-current]')).toHaveCount(0)
     await nav.getByRole('link', { name: METHOD_NAME }).click()
@@ -297,13 +393,36 @@ test.describe('header: desktop', () => {
 
   test('scrolling moves the active link with the reading position', async ({ page }) => {
     await injectSections(page)
-    await page.goto('/preview')
+    await page.goto('/')
     const nav = page.getByRole('navigation', { name: MAIN_NAV })
-    await page.evaluate(() => document.getElementById('coulisses')?.scrollIntoView())
+    // The scroll is written against the settled layout and the wait is on the highlighted link, so a
+    // page that grew mid-scroll (the method diagram hydrating) is retried rather than sampled.
+    await scrollToSection(page, 'coulisses')
     await expect(nav.getByRole('link', { name: BACKSTAGE_NAME })).toHaveAttribute('aria-current', 'location')
+    await expect(nav.locator('[aria-current]')).toHaveCount(1)
     await page.evaluate(() => window.scrollTo(0, 0))
     await expect(nav.locator('[aria-current]')).toHaveCount(0)
   })
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`a fragment in the URL marks its section active and brings the reader to it (${reducedMotion})`, async ({
+      page,
+    }) => {
+      await injectSections(page)
+      await page.emulateMedia({ reducedMotion })
+      await page.goto('/#assistant')
+      const nav = page.getByRole('navigation', { name: MAIN_NAV })
+      await expect(nav.getByRole('link', { name: AGENT_NAME })).toHaveAttribute('aria-current', 'location')
+      await expect(nav.locator('[aria-current]')).toHaveCount(1)
+      // The browser applied the fragment against the pre-hydration layout; the reader must still end
+      // up on the section the link asked for, not 250vh short of it.
+      await expectAtReadingBand(page, 'assistant')
+      // And from there the spy follows the reader like it does without a fragment.
+      await scrollToSection(page, 'coulisses')
+      await expect(nav.getByRole('link', { name: BACKSTAGE_NAME })).toHaveAttribute('aria-current', 'location')
+      await expect(nav.locator('[aria-current]')).toHaveCount(1)
+    })
+  }
 })
 
 test.describe('header: single CTA label per breakpoint', () => {
@@ -316,18 +435,18 @@ test.describe('header: single CTA label per breakpoint', () => {
   test('1279 shows the short label only, 1280 the long one only', async ({ page }) => {
     await injectSections(page)
     await page.setViewportSize({ width: 1279, height: 800 })
-    await page.goto('/preview')
+    await page.goto('/')
     // Hidden start: the CTA is neither visible nor in the accessibility tree at the top of the page.
     await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'hidden')
-    await expect(page.getByRole('link', { name: CTA_SHORT, exact: true })).toHaveCount(0)
+    await expect(headerCta(page, CTA_SHORT, { exact: true })).toHaveCount(0)
     await revealHeaderCta(page)
-    await expect(page.getByRole('link', { name: CTA_SHORT, exact: true })).toBeVisible()
-    await expect(page.getByRole('link', { name: CTA_LONG })).toHaveCount(0)
-    await expect(page.locator("header a[href='#reservation']")).toHaveCount(1)
+    await expect(headerCta(page, CTA_SHORT, { exact: true })).toBeVisible()
+    await expect(headerCta(page, CTA_LONG)).toHaveCount(0)
+    await expect(page.locator("header [data-state] a[href='#assistant']")).toHaveCount(1)
 
     await page.setViewportSize({ width: 1280, height: 800 })
-    await expect(page.getByRole('link', { name: CTA_LONG })).toBeVisible()
-    await expect(page.getByRole('link', { name: CTA_SHORT, exact: true })).toHaveCount(0)
+    await expect(headerCta(page, CTA_LONG)).toBeVisible()
+    await expect(headerCta(page, CTA_SHORT, { exact: true })).toHaveCount(0)
   })
 })
 
@@ -373,7 +492,7 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
     })
     // `commit`: goto resolves as soon as the navigation is committed, before scripts and paint, so
     // the recorder covers the whole hydration window.
-    const response = await page.goto('/preview', { waitUntil: 'commit' })
+    const response = await page.goto('/', { waitUntil: 'commit' })
     if (response === null) throw new Error('navigation returned no response')
     const html = await response.text()
     // The hidden state is in the markup itself, not written by a script after the fact. CSS-module
@@ -416,7 +535,7 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
     // And it is not operable while hidden: focus() on the inert, visibility-hidden link is refused
     // by Chromium (the client-side `inert` plus `visibility: hidden`, not the server markup).
     const focusLanded = await page.evaluate(() => {
-      const link = document.querySelector("header a[href='#reservation']") as HTMLElement | null
+      const link = document.querySelector("header [data-state] a[href='#assistant']") as HTMLElement | null
       if (link === null) throw new Error('header CTA link missing')
       link.focus()
       return document.activeElement === link
@@ -431,7 +550,7 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
       page,
     }) => {
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'hidden')
       const boxes = await headerBoxes(page)
       expect(
@@ -491,9 +610,9 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
     page,
   }) => {
     await injectSections(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await revealHeaderCta(page)
-    const ctaLink = page.getByRole('link', { name: CTA_LONG })
+    const ctaLink = headerCta(page, CTA_LONG)
     await expect(ctaLink).toBeVisible()
     await expect(page.locator('header [data-state]')).toHaveJSProperty('inert', false)
     // Keyboard: nine stops reach it (skip link, logo, five nav links, theme toggle, header CTA).
@@ -523,7 +642,7 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
 
   test('scrolling back to the top hides the CTA again and puts the toggle back on the edge', async ({ page }) => {
     await injectSections(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await revealHeaderCta(page)
     await page.evaluate(() => window.scrollTo(0, 0))
     const wrapper = page.locator('header [data-state]')
@@ -531,7 +650,7 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
     await expect(wrapper).toHaveJSProperty('inert', true)
     await expect(wrapper).toHaveCSS('visibility', 'hidden')
     // Out of the accessibility tree and out of the tab order again.
-    await expect(page.getByRole('link', { name: CTA_LONG })).toHaveCount(0)
+    await expect(headerCta(page, CTA_LONG)).toHaveCount(0)
     const boxes = await headerBoxes(page)
     expect(
       Math.abs(boxes.toggle.right - boxes.contentRight),
@@ -544,7 +663,7 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
   }) => {
     await injectSections(page)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/preview')
+    await page.goto('/')
     // The preference changes timings, never the semantics: hidden out of flow at the top.
     await expect(page.locator('header [data-state]')).toHaveAttribute('data-state', 'hidden')
     await expect(page.locator('header [data-state]')).toHaveCSS('position', 'absolute')
@@ -574,7 +693,7 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
       `reduced motion: painted ${String(hiddenState.paintedWidth)} vs layout ${String(hiddenState.layoutWidth)}`,
     ).toBeLessThanOrEqual(1)
     await revealHeaderCta(page)
-    await expect(page.getByRole('link', { name: CTA_LONG })).toBeVisible()
+    await expect(headerCta(page, CTA_LONG)).toBeVisible()
     // No movement is transitioned: the reduced-motion block keeps only `opacity` and `visibility`, at
     // the reduced duration token (150 ms) — neither `translate`, `scale` nor `transform`.
     const transition = await page.locator('header [data-state]').evaluate((el) => {
@@ -612,7 +731,7 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
     type Frame = { state: string; opacity: number; translate: string; scale: number; top: number }
     await injectSections(page)
     await page.setViewportSize({ width: 1280, height: 800 })
-    await page.goto('/preview')
+    await page.goto('/')
     const wrapper = page.locator('header [data-state]')
     await expect(wrapper).toHaveAttribute('data-state', 'hidden')
     // Per-frame recorder: samples the wrapper's painted state every frame from here on.
@@ -713,15 +832,16 @@ test.describe('header: CTA starts hidden in the server render (PR #75 review)', 
 test.describe('header: CTA without JavaScript', () => {
   /*
    * Mel's PR #75 decision: "without JavaScript the CTA is shown via `@media (scripting: none)`" — and
-   * shown means laid out like the revealed state and operable: the component contract
-   * (`BookingCta.tsx`: "Without JavaScript it is a plain `#reservation` link") is the baseline. This
-   * is the acceptance surface of the D-1 (no `inert` in the server markup) and D-2 (the no-JS rise
-   * reset survives the build) fixes; three separate tests so one run exposes every aspect at once.
+   * shown means laid out like the revealed state and operable: the shared component's contract
+   * (`components/ui/BookingCta/BookingCta.tsx` documents it) is a plain in-page link to the
+   * assistant section, so it works without JavaScript. This is the acceptance surface of the D-1
+   * (no `inert` in the server markup) and D-2 (the no-JS rise reset survives the build) fixes; three
+   * separate tests so one run exposes every aspect at once.
    */
   const atDesktopWidth = async (browser: Browser, width: number, label: string, exact: boolean) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width, height: 800 } })
+    const context = await newGuardedContext(browser, { javaScriptEnabled: false, viewport: { width, height: 800 } })
     const page = await context.newPage()
-    await page.goto('/preview')
+    await page.goto('/')
     // The wrapper itself: nothing runs to flip `data-state`, so the CSS override carries the whole
     // reveal. The `translate` / `scale` checks are the D-2 regression guard, extended to the sn-pop
     // scale: the drop-in start values live in `--scroll-reveal-translate` and `--scroll-reveal-scale`,
@@ -742,7 +862,7 @@ test.describe('header: CTA without JavaScript', () => {
     // And unscaled: a leaking `0.96` would shrink the painted box by 4 % of its width.
     await expect(wrapper).toHaveCSS('scale', /^(none|1)$/)
     // The label contract still holds in this state.
-    await expect(page.getByRole('link', { name: label, exact })).toBeVisible()
+    await expect(headerCta(page, label, { exact })).toBeVisible()
     // Record the measured no-JS values in the report: this is the surface where D-2 lived, so the
     // evidence that the built CSS carries the reset should be readable, not just "green".
     const measured = await wrapper.evaluate((el) => {
@@ -780,7 +900,9 @@ test.describe('header: CTA without JavaScript', () => {
       client: document.documentElement.clientWidth,
       headerScroll: (document.querySelector('header') as HTMLElement).scrollWidth,
       headerClient: (document.querySelector('header') as HTMLElement).clientWidth,
-      ctaRight: (document.querySelector("header a[href='#reservation']") as HTMLElement).getBoundingClientRect().right,
+      ctaRight: (
+        document.querySelector("header [data-state] a[href='#assistant']") as HTMLElement
+      ).getBoundingClientRect().right,
       rowRight: (document.querySelector('header > div:last-of-type') as HTMLElement).getBoundingClientRect().right,
     }))
     expect(metrics.scroll, `no document overflow at ${String(width)} without JavaScript`).toBeLessThanOrEqual(
@@ -801,10 +923,13 @@ test.describe('header: CTA without JavaScript', () => {
   })
 
   test('the shown CTA is operable: not inert, focusable, and the plain anchor navigates', async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } })
+    const context = await newGuardedContext(browser, {
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: 800 },
+    })
     const page = await context.newPage()
-    await page.goto('/preview')
-    const cta = page.locator("header a[href='#reservation']")
+    await page.goto('/')
+    const cta = page.locator("header [data-state] a[href='#assistant']")
     await expect(cta).toBeVisible()
     // A painted call to action whose wrapper stays `inert` (server-rendered attribute, liftable by
     // no CSS) is a dead button: the whole subtree is unfocusable and unclickable. Without any
@@ -816,7 +941,7 @@ test.describe('header: CTA without JavaScript', () => {
     })
     expect(focusLanded, 'the no-JS header CTA must be focusable').toBe(true)
     await cta.click()
-    await expect(page).toHaveURL(/#reservation$/)
+    await expect(page).toHaveURL(/#assistant$/)
     await context.close()
   })
 
@@ -831,9 +956,12 @@ test.describe('header: CTA without JavaScript', () => {
   test('the shown CTA is in the accessibility tree (renderer AX snapshot over CDP, axe cannot run without JS)', async ({
     browser,
   }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } })
+    const context = await newGuardedContext(browser, {
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: 800 },
+    })
     const page = await context.newPage()
-    await page.goto('/preview')
+    await page.goto('/')
     const session = await context.newCDPSession(page)
     await session.send('Accessibility.enable')
     const { nodes } = (await session.send('Accessibility.getFullAXTree')) as {
@@ -855,20 +983,20 @@ test.describe('header: CTA without JavaScript', () => {
    * that only shows up in the combination is caught here).
    */
   test('is shown and operable with reduced motion emulated as well', async ({ browser }) => {
-    const context = await browser.newContext({
+    const context = await newGuardedContext(browser, {
       javaScriptEnabled: false,
       reducedMotion: 'reduce',
       viewport: { width: 1280, height: 800 },
     })
     const page = await context.newPage()
-    await page.goto('/preview')
+    await page.goto('/')
     const wrapper = page.locator('header [data-state]')
     await expect(wrapper).toHaveCSS('position', 'static')
     await expect(wrapper).toHaveCSS('visibility', 'visible')
     await expect(wrapper).toHaveCSS('opacity', '1')
     await expect(wrapper).toHaveCSS('translate', /^(none|matrix\(1, 0, 0, 1, 0, 0\)|0px 0px)$/)
     await expect(wrapper).toHaveCSS('scale', /^(none|1)$/)
-    const cta = page.locator("header a[href='#reservation']")
+    const cta = page.locator("header [data-state] a[href='#assistant']")
     await expect(cta).toBeVisible()
     const focusLanded = await cta.evaluate((el) => {
       ;(el as HTMLElement).focus()
@@ -876,14 +1004,17 @@ test.describe('header: CTA without JavaScript', () => {
     })
     expect(focusLanded, 'the no-JS + reduced-motion header CTA must be focusable').toBe(true)
     await cta.click()
-    await expect(page).toHaveURL(/#reservation$/)
+    await expect(page).toHaveURL(/#assistant$/)
     await context.close()
   })
 
   test('is out of the mobile header below lg, with no horizontal overflow', async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 375, height: 800 } })
+    const context = await newGuardedContext(browser, {
+      javaScriptEnabled: false,
+      viewport: { width: 375, height: 800 },
+    })
     const page = await context.newPage()
-    await page.goto('/preview')
+    await page.goto('/')
     // The breakpoint utilities keep deciding: no CTA box in the mobile header at all.
     await expect(page.locator('header [data-state]')).toHaveCSS('display', 'none')
     const metrics = await page.evaluate(() => ({
@@ -900,14 +1031,14 @@ test.describe('header: no horizontal overflow with the CTA revealed', () => {
     test(`fits at ${width}px with the CTA visible`, async ({ page }) => {
       await injectSections(page)
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await revealHeaderCta(page)
       const m = await page.evaluate(() => {
         const h = document.querySelector('header')
         const nav = document.querySelector('header nav')
         const logo = document.querySelector('header a[aria-label]')
         const actions = h?.lastElementChild ?? null
-        const cta = document.querySelector("header a[href='#reservation']")
+        const cta = document.querySelector("header [data-state] a[href='#assistant']")
         const rect = (el: Element | null) => {
           if (el === null) return null
           const r = el.getBoundingClientRect()
@@ -953,11 +1084,11 @@ test.describe('header: booking CTA typography', () => {
   for (const width of [1024, 1280]) {
     test(`the header CTA renders the small Button typography at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       // CSS locator on purpose: while the hero CTA is on screen the ScrollRevealCta keeps this wrapper
       // hidden and inert, and computed typography resolves identically in that state — the contract is
       // about the Button, not about the reveal, which has its own test above.
-      const cta = page.locator("header a[href='#reservation']")
+      const cta = page.locator("header [data-state] a[href='#assistant']")
       await expect(cta).toHaveAttribute('class', /size-sm/)
       await expect(cta).toHaveCSS('font-size', '14px')
       await expect(cta).toHaveCSS('font-weight', '600')
@@ -973,7 +1104,7 @@ test.describe('header: no horizontal overflow', () => {
   for (const width of [1024, 1050, 1100, 1279, 1280]) {
     test(`fits at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(header(page)).toBeVisible()
       const m = await page.evaluate(() => {
         const rect = (el: Element | null) => {
@@ -1020,10 +1151,37 @@ test.describe('header: no horizontal overflow', () => {
 test.describe('header: mobile drawer', () => {
   test.use({ viewport: BELOW_LG })
 
+  test('a fragment in the URL lands on its section and marks it in the drawer', async ({ page }) => {
+    await injectSections(page)
+    await page.goto('/#assistant')
+    // The fragment contract is the same below lg: the reader lands on the section it asked for, and
+    // the header marks it — the desktop navigation is hidden here, so the link is picked by CSS.
+    await expectAtReadingBand(page, 'assistant')
+    await expect(page.locator("header nav a[href='#assistant']")).toHaveAttribute('aria-current', 'location')
+    await burger(page).click()
+    await expect(drawer(page)).toBeVisible()
+    // The drawer is the navigation below lg, and it renders in a portal mounted on open: it must
+    // expose the same current location as the header navigation. The drawers nudge the reader's
+    // position when they open (the focus move inside a portal at the end of the body), so the
+    // comparison is read live instead of pinning the section landed on above.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const current = (root: ParentNode) =>
+              root.querySelector("a[aria-current='location']")?.getAttribute('href') ?? null
+            const headerLink = current(document.querySelector('header nav') ?? document)
+            return headerLink !== null && current(document.querySelector("[role='dialog']") ?? document) === headerLink
+          }),
+        { message: 'the drawer must expose the same current location as the header navigation' },
+      )
+      .toBe(true)
+  })
+
   test('burger replaces the nav below lg and toggles aria-expanded', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(page.getByRole('navigation', { name: MAIN_NAV })).toBeHidden()
-    await expect(page.locator("header a[href='#reservation']")).toBeHidden()
+    await expect(page.locator("header [data-state] a[href='#assistant']")).toBeHidden()
     const trigger = burger(page)
     await expect(trigger).toBeVisible()
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
@@ -1036,7 +1194,7 @@ test.describe('header: mobile drawer', () => {
   })
 
   test('Escape closes the drawer and focus returns to the burger', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).focus()
     await page.keyboard.press('Enter')
     await expect(drawer(page)).toBeVisible()
@@ -1046,15 +1204,18 @@ test.describe('header: mobile drawer', () => {
   })
 
   test('first Tab from the close control lands on the first nav link', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
+    // Base UI moves the initial focus to the close control asynchronously: wait for it, or the
+    // Tab below can fire while focus is still on the burger and land somewhere else entirely.
+    await expect(drawer(page).getByRole('button', { name: CLOSE })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(drawer(page).getByRole('navigation').getByRole('link').first()).toBeFocused()
   })
 
   test('closing control is exposed inside the dialog and header theme toggle is not duplicated', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
     await expect(drawer(page).getByRole('button', { name: CLOSE })).toHaveCount(1)
@@ -1071,21 +1232,26 @@ test.describe('header: mobile drawer', () => {
   })
 
   test('initial focus lands on the close control', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
     await expect(drawer(page).getByRole('button', { name: CLOSE })).toBeFocused()
   })
 
-  const FOCUS_CYCLE = ['logo', 'toggle', 'close', 'link', 'link', 'link', 'link', 'link', 'cta'] as const
+  /** The drawer controls one Tab press visits at a time, starting from the close control. */
+  const TAB_CYCLE = ['link', 'link', 'link', 'link', 'link', 'cta', 'logo', 'toggle', 'close'] as const
+  /** The same walk in reverse, starting from the close control with Shift+Tab. */
+  const SHIFT_TAB_CYCLE = ['toggle', 'logo', 'cta', 'link', 'link', 'link', 'link', 'link', 'close'] as const
 
-  /** Classifies the focused element against the dialog content, or "outside" when it is not inside the dialog. */
+  /** Classifies the focused element against the dialog content, or "outside" when it is not a real drawer control. */
   const classifyFocus = (page: Page) =>
     page.evaluate(
-      ([togglePrefix, closeLabel]) => {
+      ([togglePrefix, closeLabel, skipLink]) => {
         const active = document.activeElement
         const dialog = document.querySelector("[role='dialog']")
         if (active !== null && active.hasAttribute('data-base-ui-focus-guard')) return 'guard'
+        if (active !== null && active.tagName === 'A' && (active.textContent ?? '').trim() === skipLink)
+          return 'skip-link'
         if (active === null || dialog === null || !dialog.contains(active)) return 'outside'
         const label = active.getAttribute('aria-label') ?? ''
         if (active.closest('nav') !== null) return 'link'
@@ -1095,50 +1261,181 @@ test.describe('header: mobile drawer', () => {
         if (active.tagName === 'A') return 'cta'
         return 'outside'
       },
-      [TOGGLE_PREFIX, CLOSE] as const,
+      [TOGGLE_PREFIX, CLOSE, SKIP_LINK] as const,
     )
 
-  /** Presses a key, then waits for the focus guard (transient wrap-around stop) to hand focus back to a real element. */
-  const pressSettled = async (page: Page, key: string) => {
+  /**
+   * Presses one key, then lets the drawer's focus guards settle for exactly one frame before reading focus.
+   * Base UI wraps focus at the ends of a modal dialog through guards whose wrap-around runs on the next
+   * animation frame, so a press can still sit on a guard while that frame is pending; the two frame ticks
+   * give the library the frame it needs to hand focus back to a real control. A guard that is still
+   * focused after the settle, or any focus outside the dialog, fails the walk.
+   */
+  const pressOnce = async (page: Page, key: string) => {
     await page.keyboard.press(key)
-    await expect.poll(() => classifyFocus(page)).not.toBe('guard')
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve()
+            })
+          })
+        }),
+    )
     return classifyFocus(page)
   }
 
-  test('Tab cycles logo, toggle, close, five links, CTA and wraps without leaving the dialog', async ({ page }) => {
-    await page.goto('/preview')
+  test('Tab walks the drawer controls and wraps at both ends without leaving the dialog', async ({ page }) => {
+    await page.goto('/')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
     await expect(drawer(page).getByRole('button', { name: CLOSE })).toBeFocused()
     const seen: string[] = []
-    // Start on close (initial focus): 6 stops reach the CTA, then 3 more wrap through logo, toggle, close, and one more full loop.
-    for (let i = 0; i < FOCUS_CYCLE.length * 2; i += 1) {
-      seen.push(await pressSettled(page, 'Tab'))
+    // Two full cycles: a cycle starts and ends on the close control, so the second repeats the first.
+    for (let i = 0; i < TAB_CYCLE.length * 2; i += 1) {
+      seen.push(await pressOnce(page, 'Tab'))
     }
-    expect(seen.includes('outside'), `focus left the dialog: ${seen.join(',')}`).toBe(false)
-    // DOM order is logo, toggle, close, 5 links, CTA. From close: 5 links, CTA, then wrap to logo, toggle, close.
-    expect(seen.slice(0, 9)).toEqual(['link', 'link', 'link', 'link', 'link', 'cta', 'logo', 'toggle', 'close'])
-    expect(seen.slice(9)).toEqual(['link', 'link', 'link', 'link', 'link', 'cta', 'logo', 'toggle', 'close'])
+    expect(seen, `every Tab press must land on a drawer control: ${seen.join(',')}`).toEqual([
+      ...TAB_CYCLE,
+      ...TAB_CYCLE,
+    ])
+    expect(seen, 'the skip link of the page behind must never take focus').not.toContain('skip-link')
   })
 
-  test('Shift+Tab cycles in reverse without leaving the dialog', async ({ page }) => {
-    await page.goto('/preview')
+  test('Shift+Tab walks the drawer controls in reverse and wraps at both ends without leaving the dialog', async ({
+    page,
+  }) => {
+    await page.goto('/')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
     await expect(drawer(page).getByRole('button', { name: CLOSE })).toBeFocused()
     const seen: string[] = []
-    for (let i = 0; i < FOCUS_CYCLE.length * 2; i += 1) {
-      seen.push(await pressSettled(page, 'Shift+Tab'))
+    for (let i = 0; i < SHIFT_TAB_CYCLE.length * 2; i += 1) {
+      seen.push(await pressOnce(page, 'Shift+Tab'))
     }
-    expect(seen.includes('outside'), `focus left the dialog: ${seen.join(',')}`).toBe(false)
-    // From close in reverse: toggle, logo, wrap to CTA, 5 links, close.
-    expect(seen.slice(0, 9)).toEqual(['toggle', 'logo', 'cta', 'link', 'link', 'link', 'link', 'link', 'close'])
-    expect(seen.slice(9)).toEqual(['toggle', 'logo', 'cta', 'link', 'link', 'link', 'link', 'link', 'close'])
+    expect(seen, `every Shift+Tab press must land on a drawer control: ${seen.join(',')}`).toEqual([
+      ...SHIFT_TAB_CYCLE,
+      ...SHIFT_TAB_CYCLE,
+    ])
+    expect(seen, 'the skip link of the page behind must never take focus').not.toContain('skip-link')
   })
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`axe reports no WCAG 2.1 A/AA violation with the drawer open (${scheme})`, async ({ page }) => {
+      await page.addInitScript(([nextScheme]) => localStorage.setItem('softn-theme', nextScheme ?? 'light'), [scheme])
+      await page.goto('/')
+      await burger(page).click()
+      await expect(drawer(page)).toBeVisible()
+      const results = await new AxeBuilder({ page }).withTags([...WCAG_AA_TAGS]).analyze()
+
+      /*
+       * axe 4.14 cannot parse the lab() computed colors that `@softnio-labs/tokens` produces: with
+       * the drawer open it reports the drawer logo's `text-brand-vivid` wordmark on invented sRGB
+       * pairs (the token palette is declared as `oklch()` with a `lab()` fallback, and axe reads
+       * the wide-gamut computed values as bogus sRGB). So color-contrast nodes
+       * are not silenced with `disableRules`: each is re-measured on the sRGB bytes Chrome actually
+       * paints (canvas conversion of the computed colors; the real ratio must clear 4.5:1), and any
+       * other rule stays a plain violation.
+       */
+      const contrastNodes = results.violations.flatMap((violation) =>
+        violation.id === 'color-contrast' ? violation.nodes : [],
+      )
+      const otherViolations = results.violations.filter((violation) => violation.id !== 'color-contrast')
+      expect(
+        otherViolations,
+        `axe found non-color-contrast WCAG 2.1 A/AA violation(s) with the drawer open:\n${otherViolations
+          .map(
+            (violation) =>
+              `- ${violation.id}: ${violation.help} at ${violation.nodes.map((node) => node.target.join(' >>> ')).join(' | ')}`,
+          )
+          .join('\n')}`,
+      ).toEqual([])
+
+      type RenderedRatio = { target: string; fg: string; bg: string; ratio: number; size: number; weight: number }
+      const ratios = await page.evaluate(
+        (targets): RenderedRatio[] => {
+          const canvas = document.createElement('canvas')
+          canvas.width = 1
+          canvas.height = 1
+          const ctx = canvas.getContext('2d')
+          if (ctx === null) throw new Error('no 2d context')
+          /** Paint one pixel in the given color and read the bytes back: sRGB whatever the notation. */
+          const toSrgb = (value: string): [number, number, number] | null => {
+            if (value === 'transparent') return null
+            ctx.fillStyle = '#010203'
+            ctx.fillStyle = value
+            if (String(ctx.fillStyle) === '#010203' && value !== '#010203') return null
+            ctx.clearRect(0, 0, 1, 1)
+            ctx.fillRect(0, 0, 1, 1)
+            const pixel = ctx.getImageData(0, 0, 1, 1).data
+            if ((pixel[3] ?? 0) === 0) return null
+            return [pixel[0] ?? 0, pixel[1] ?? 0, pixel[2] ?? 0]
+          }
+          const luminance = (rgb: [number, number, number]): number => {
+            const lin = rgb.map((channel) => {
+              const s = channel / 255
+              return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+            })
+            return 0.2126 * (lin[0] ?? 0) + 0.7152 * (lin[1] ?? 0) + 0.0722 * (lin[2] ?? 0)
+          }
+          const ratio = (a: [number, number, number], b: [number, number, number]): number => {
+            const la = luminance(a)
+            const lb = luminance(b)
+            return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+          }
+          return targets.map((parts) => {
+            let root: ParentNode = document
+            let element: Element | null = null
+            for (const part of parts) {
+              const selector = typeof part === 'string' ? part : String(part)
+              const found: Element | null = root.querySelector(selector)
+              if (found === null) return { target: parts.join(' >>> '), fg: '', bg: '', ratio: -1, size: 0, weight: 0 }
+              element = found
+              root = found.shadowRoot ?? found
+            }
+            if (element === null) return { target: parts.join(' >>> '), fg: '', bg: '', ratio: -1, size: 0, weight: 0 }
+            const style = getComputedStyle(element)
+            const fg = toSrgb(style.color)
+            let bg = toSrgb(style.backgroundColor)
+            let ancestor = element.parentElement
+            while (bg === null && ancestor !== null) {
+              bg = toSrgb(getComputedStyle(ancestor).backgroundColor)
+              ancestor = ancestor.parentElement
+            }
+            if (fg === null || bg === null)
+              return { target: parts.join(' >>> '), fg: '', bg: '', ratio: -1, size: 0, weight: 0 }
+            return {
+              target: parts.join(' >>> '),
+              fg: `rgb(${fg.map((c) => String(Math.round(c))).join(', ')})`,
+              bg: `rgb(${bg.map((c) => String(Math.round(c))).join(', ')})`,
+              ratio: ratio(fg, bg),
+              size: Number.parseFloat(style.fontSize),
+              weight: Number.parseFloat(style.fontWeight),
+            }
+          })
+        },
+        contrastNodes.map((node) => node.target),
+      )
+      expect(ratios.length, 'every reported color-contrast node is re-measured').toBe(contrastNodes.length)
+      for (const measured of ratios) {
+        /*
+         * WCAG 1.4.3 threshold: 4.5:1 for normal text, 3:1 for large text (24 px, or 18.66 px bold).
+         * The reported node is the drawer's logo wordmark: a brand logotype (no strict requirement),
+         * `text-title-md` = 20 px at weight 700, so even the plain large-text threshold applies.
+         */
+        const large = measured.size >= 24 || (measured.size >= 18.66 && measured.weight >= 700)
+        expect(
+          measured.ratio,
+          `axe color-contrast on ${measured.target}: rendered ${measured.fg} on ${measured.bg} (${measured.size}px/${measured.weight}) must keep ${large ? 3 : 4.5}:1 (axe 4.14 misparses lab() computed colors — see the comment above)`,
+        ).toBeGreaterThanOrEqual(large ? 3 : 4.5)
+      }
+    })
+  }
 
   test('theme toggle inside the popup switches the theme', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('softn-theme', 'dark'))
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
@@ -1159,7 +1456,7 @@ test.describe('header: mobile drawer', () => {
         console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`)
       })
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
     await page.keyboard.press('Escape')
@@ -1168,7 +1465,7 @@ test.describe('header: mobile drawer', () => {
   })
 
   test('drawer lists the five links and a booking CTA', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     const dialog = drawer(page)
     // Logo, five section links, CTA.
@@ -1179,7 +1476,7 @@ test.describe('header: mobile drawer', () => {
 
   test('clicking a link closes the drawer then scrolls to the section', async ({ page }) => {
     await injectSections(page)
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     await drawer(page).getByRole('link', { name: FAQ_NAME }).click()
     await expect(drawer(page)).toBeHidden()
@@ -1187,16 +1484,16 @@ test.describe('header: mobile drawer', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000)
   })
 
-  test('clicking the CTA closes the drawer and goes to #reservation', async ({ page }) => {
-    await page.goto('/preview')
+  test('clicking the CTA closes the drawer and goes to #assistant', async ({ page }) => {
+    await page.goto('/')
     await burger(page).click()
     await drawer(page).getByRole('link', { name: CTA_LONG }).click()
     await expect(drawer(page)).toBeHidden()
-    await expect(page).toHaveURL(/#reservation$/)
+    await expect(page).toHaveURL(/#assistant$/)
   })
 
   test("close control in the burger's spot closes the drawer", async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
     await drawer(page).getByRole('button', { name: CLOSE }).click()
@@ -1205,7 +1502,7 @@ test.describe('header: mobile drawer', () => {
   })
 
   test('resizing to desktop closes the drawer', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     await expect(drawer(page)).toBeVisible()
     await page.setViewportSize(DESKTOP)
@@ -1214,13 +1511,16 @@ test.describe('header: mobile drawer', () => {
   })
 
   test('theme toggle stays usable next to the burger', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(themeToggle(page)).toBeVisible()
   })
 
   test('drawer link focus is ringed', async ({ page }) => {
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
+    // The drawer moves focus to the close control on open; Tab only reaches the first link once
+    // that transfer has happened, so the test waits for it instead of racing the opening drawer.
+    await expect(drawer(page).getByRole('button', { name: CLOSE })).toBeFocused()
     await page.keyboard.press('Tab')
     const first = drawer(page).getByRole('navigation').getByRole('link').first()
     await expect(first).toBeFocused()
@@ -1234,7 +1534,7 @@ test.describe('header: mobile drawer', () => {
 
   test('reduced motion: drawer opens without travelling transform', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     const popup = drawer(page)
     await expect(popup).toBeVisible()
@@ -1253,7 +1553,7 @@ test.describe('header: drawer top row matches the header', () => {
         await page.setViewportSize({ width, height: 800 })
         await page.emulateMedia({ colorScheme: scheme })
         await page.addInitScript((value) => localStorage.setItem('softn-theme', value), scheme)
-        await page.goto('/preview')
+        await page.goto('/')
         await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
         const rects = (root: string, toggle: string, close: string) =>
           page.evaluate(
@@ -1306,7 +1606,7 @@ test.describe('header: drawer top row matches the header', () => {
 
   test('top row stays still while the body travels in (no transform on the bar)', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 })
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     const bar = drawer(page).locator('> div').first()
     await expect(bar).toHaveCSS('transform', 'none')
@@ -1315,7 +1615,7 @@ test.describe('header: drawer top row matches the header', () => {
   test('reduced motion: popup and body carry no transform at any time', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/preview')
+    await page.goto('/')
     await burger(page).click()
     const popup = drawer(page)
     await expect(popup).toBeVisible()
@@ -1336,8 +1636,8 @@ test.describe('header: drawer top row matches the header', () => {
   type DrawerOptions = {
     viewport?: { width: number; height: number }
     reducedMotion?: 'reduce' | 'no-preference'
-    /** Registers a window listener that claims `open-chatbot` and counts the requests. */
-    claimChatbot?: boolean
+    /** Registers a window listener that counts the `assistant-intent` events. */
+    countIntents?: boolean
   }
 
   const openTouchDrawer = async (
@@ -1345,7 +1645,7 @@ test.describe('header: drawer top row matches the header', () => {
     scheme: 'dark' | 'light',
     options: DrawerOptions = {},
   ): Promise<{ context: BrowserContext; page: Page; touch: Touch }> => {
-    const context = await browser.newContext({
+    const context = await newGuardedContext(browser, {
       viewport: options.viewport ?? { width: 375, height: 800 },
       hasTouch: true,
       isMobile: true,
@@ -1353,17 +1653,16 @@ test.describe('header: drawer top row matches the header', () => {
       reducedMotion: options.reducedMotion ?? 'no-preference',
     })
     await context.addInitScript((value) => localStorage.setItem('softn-theme', value), scheme)
-    if (options.claimChatbot === true) {
+    if (options.countIntents === true) {
       await context.addInitScript(() => {
-        Reflect.set(window, '__chatbotRequests', 0)
-        window.addEventListener('open-chatbot', (event) => {
-          event.preventDefault()
-          Reflect.set(window, '__chatbotRequests', Number(Reflect.get(window, '__chatbotRequests')) + 1)
+        Reflect.set(window, '__assistantIntents', 0)
+        window.addEventListener('assistant-intent', () => {
+          Reflect.set(window, '__assistantIntents', Number(Reflect.get(window, '__assistantIntents')) + 1)
         })
       })
     }
     const page = await context.newPage()
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
     await burger(page).tap()
     await expect(drawer(page)).toBeVisible()
@@ -1783,10 +2082,10 @@ test.describe('header: drawer top row matches the header', () => {
     })
   }
 
-  test('a failed swipe over the CTA then a tap on it still dispatches open-chatbot once and closes the drawer', async ({
+  test('a failed swipe over the CTA then a tap on it still dispatches the booking intent once and closes the drawer', async ({
     browser,
   }) => {
-    const { context, page, touch } = await openTouchDrawer(browser, 'dark', { claimChatbot: true })
+    const { context, page, touch } = await openTouchDrawer(browser, 'dark', { countIntents: true })
     const cta = drawer(page).getByRole('link', { name: CTA_LONG })
     const point = await centerOf(cta)
     await drag(touch, point.y, point.y + 200, point.x, 25)
@@ -1795,8 +2094,8 @@ test.describe('header: drawer top row matches the header', () => {
     await expect(drawer(page)).toBeVisible()
     await cta.tap()
     await expect(drawer(page)).toBeHidden()
-    await expect.poll(() => page.evaluate(() => Reflect.get(window, '__chatbotRequests'))).toBe(1)
-    await expect(page).not.toHaveURL(/#reservation$/)
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, '__assistantIntents'))).toBe(1)
+    await expect(page).toHaveURL(/#assistant$/)
     await context.close()
   })
 
@@ -1885,7 +2184,7 @@ test.describe('header: contrast in both themes', () => {
     test(`nav link text >= 4.5:1 and active underline >= 3:1 (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme })
       await page.addInitScript((value) => localStorage.setItem('softn-theme', value), scheme)
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
       const { idle, active, underline } = await page.evaluate(ratioScript)
       expect(idle, 'idle link contrast').toBeGreaterThanOrEqual(4.5)
@@ -1902,13 +2201,13 @@ test.describe('header: contrast in both themes', () => {
       await injectSections(page)
       await page.emulateMedia({ colorScheme: scheme })
       await page.addInitScript((value) => localStorage.setItem('softn-theme', value), scheme)
-      await page.goto('/preview')
+      await page.goto('/')
       await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
       await revealHeaderCta(page)
       await expect
         .poll(() => page.locator('header [data-state]').evaluate((el) => getComputedStyle(el).opacity))
         .toBe('1')
-      const ratio = await page.locator("header a[href='#reservation']").evaluate((el) => {
+      const ratio = await page.locator("header [data-state] a[href='#assistant']").evaluate((el) => {
         const toRgb = (css: string): [number, number, number] => {
           const canvas = document.createElement('canvas')
           canvas.width = 1
@@ -1939,7 +2238,427 @@ test.describe('header: contrast in both themes', () => {
         type: 'measure',
         description: `revealed booking CTA label contrast (${scheme}): ${ratio.toFixed(2)}:1`,
       })
-      expect(ratio, `revealed CTA label contrast (${scheme})`).toBeGreaterThanOrEqual(4.5)
+      expect(ratio, `revealed booking CTA label contrast (${scheme})`).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})
+
+test.describe('header: interactive touch targets', () => {
+  /*
+   * Issue #139: every interactive element of the header measures at least 24×24 CSS px (the WCAG
+   * 2.5.8 minimum target size), at desktop and mobile widths, in both themes. The controls are
+   * enumerated from the DOM inside the header landmark, not from a hardcoded list; the membership
+   * assertions keep that enumeration from passing vacuously when a control goes missing. The skip
+   * link sits outside the landmark (a sibling of the <header> element) and is off-screen until it
+   * takes focus, so it is measured in its focused state only.
+   */
+  const MIN_TARGET = 24
+
+  type MeasuredControl = { name: string; kind: string; width: number; height: number }
+
+  /**
+   * Every rendered, operable control inside the header landmark, with its bounding box. A control is
+   * excluded — and its absence is asserted through the membership lists below — when it is not a
+   * real target at that moment:
+   * - inherited `visibility: hidden` (the header CTA while the hero CTA is on screen),
+   * - an `inert` subtree (the belt-and-braces flag of the same hidden wrapper),
+   * - no rendered box at all: inside a `display: none` subtree (the burger above lg, the CTA wrapper
+   *   below lg, the desktop nav below lg) computed styles keep their cascaded values, so an empty
+   *   `getClientRects()` is the reliable signal.
+   */
+  const measureHeaderControls = (page: Page): Promise<MeasuredControl[]> =>
+    page.evaluate(() => {
+      type Measured = { name: string; kind: string; width: number; height: number }
+      const container = document.querySelector('header')
+      if (container === null) throw new Error('header missing')
+      const controls = container.querySelectorAll<HTMLElement>(
+        'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
+      )
+      const measured: Measured[] = []
+      for (const control of controls) {
+        if (getComputedStyle(control).visibility === 'hidden') continue
+        if (control.closest('[inert]') !== null) continue
+        if (control.getClientRects().length === 0) continue
+        measured.push({
+          name: control.getAttribute('aria-label') ?? (control as HTMLElement).innerText.trim(),
+          kind: control.tagName.toLowerCase(),
+          width: control.getBoundingClientRect().width,
+          height: control.getBoundingClientRect().height,
+        })
+      }
+      return measured
+    })
+
+  /** Fails on the first control narrower or shorter than the target, naming it and its measured size. */
+  const expectTargetSize = (items: MeasuredControl[], context: string) => {
+    for (const item of items) {
+      expect(
+        item.width,
+        `${context}: ${item.kind} "${item.name}" is ${Math.round(item.width)}px wide, under the ${String(MIN_TARGET)}px target`,
+      ).toBeGreaterThanOrEqual(MIN_TARGET)
+      expect(
+        item.height,
+        `${context}: ${item.kind} "${item.name}" is ${Math.round(item.height)}px tall, under the ${String(MIN_TARGET)}px target`,
+      ).toBeGreaterThanOrEqual(MIN_TARGET)
+    }
+  }
+
+  /** The toggle announces the mode it switches to, so its name follows the current theme. */
+  const toggleNameFor = (scheme: 'dark' | 'light') =>
+    scheme === 'dark' ? nav.themeToggle.toLight : nav.themeToggle.toDark
+
+  /**
+   * Resolves once the hydrated toggle announces the name the emulated scheme implies. The toggle
+   * reads the resolved theme once it has hydrated, which the attribute the inline script wrote does
+   * not wait for: until then it still announces the brand default, so a measurement taken before
+   * that would read the pre-hydration label.
+   */
+  const awaitToggleNamedFor = (page: Page, scheme: 'dark' | 'light'): Promise<void> =>
+    expect(header(page).getByRole('button', { name: TOGGLE_NAME })).toHaveAccessibleName(toggleNameFor(scheme))
+
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`desktop: every interactive header control is at least ${MIN_TARGET}×${MIN_TARGET} px at 1024 and 1280 (${scheme})`, async ({
+      page,
+    }) => {
+      await injectSections(page)
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.addInitScript((value) => localStorage.setItem('softn-theme', value), scheme)
+      const desktopControls = [LOGO, ...NAV_LINKS.map((link) => link.aria), toggleNameFor(scheme)]
+      for (const width of [1024, 1280]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto('/')
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+        await awaitToggleNamedFor(page, scheme)
+        // The self-hosted fonts swap after load and move every text block: measure the settled layout.
+        await page.evaluate(() => document.fonts.ready)
+        // Top of the page: the logo, the five nav links and the theme toggle — the burger is
+        // display:none above lg and the booking CTA is hidden while the hero CTA is on screen.
+        const atTop = await measureHeaderControls(page)
+        expect(
+          atTop.map((item) => item.name).sort(),
+          `header controls at the top at ${String(width)}px (${scheme})`,
+        ).toEqual(desktopControls.slice().sort())
+        expectTargetSize(atTop, `header top at ${String(width)}px (${scheme})`)
+        test.info().annotations.push({
+          type: 'measure',
+          description: `top ${String(width)}px (${scheme}): ${atTop
+            .map((item) => `"${item.name}" ${Math.round(item.width)}x${item.height}`)
+            .join(', ')}`,
+        })
+
+        // The skip link sits outside the landmark: focused, it must clear the target too.
+        await page.keyboard.press('Tab')
+        const skip = page.getByRole('link', { name: SKIP_LINK })
+        await expect(skip).toBeFocused()
+        const skipBox = await skip.boundingBox()
+        expect(skipBox?.width ?? 0, `focused skip link width at ${String(width)}px (${scheme})`).toBeGreaterThanOrEqual(
+          MIN_TARGET,
+        )
+        expect(
+          skipBox?.height ?? 0,
+          `focused skip link height at ${String(width)}px (${scheme})`,
+        ).toBeGreaterThanOrEqual(MIN_TARGET)
+
+        // Revealed: the booking CTA joins the row — the short label below xl, the long one above.
+        await revealHeaderCta(page)
+        const revealed = await measureHeaderControls(page)
+        expect(
+          revealed.map((item) => item.name).sort(),
+          `header controls with the CTA revealed at ${String(width)}px (${scheme})`,
+        ).toEqual([...desktopControls, width < 1280 ? CTA_SHORT : CTA_LONG].sort())
+        expectTargetSize(revealed, `header with the CTA revealed at ${String(width)}px (${scheme})`)
+        test.info().annotations.push({
+          type: 'measure',
+          description: `revealed ${String(width)}px (${scheme}): ${revealed
+            .map((item) => `"${item.name}" ${Math.round(item.width)}x${item.height}`)
+            .join(', ')}`,
+        })
+      }
+    })
+  }
+
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`mobile: logo, burger and theme toggle are at least ${MIN_TARGET}×${MIN_TARGET} px at 375 and 768 (${scheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.addInitScript((value) => localStorage.setItem('softn-theme', value), scheme)
+      for (const width of [375, 768]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto('/')
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+        await awaitToggleNamedFor(page, scheme)
+        await page.evaluate(() => document.fonts.ready)
+        // Below lg the navigation lives in the drawer (outside the header landmark) and the CTA
+        // wrapper is display:none: the visible interactive controls are logo, burger and toggle.
+        const items = await measureHeaderControls(page)
+        expect(items.map((item) => item.name).sort(), `header controls at ${String(width)}px (${scheme})`).toEqual(
+          [LOGO, BURGER, toggleNameFor(scheme)].sort(),
+        )
+        expectTargetSize(items, `header at ${String(width)}px (${scheme})`)
+      }
+    })
+  }
+})
+
+/**
+ * Focus ring after close. The drawer and the offer sheet return focus to
+ * the control that opened them, and the ring follows the interaction that closed: gone after a
+ * pointer or touch close (tap on the close control, swipe down, mouse click, nav-link tap), kept
+ * after a keyboard close (Escape). The regression pinned here is a visible focus ring left on the
+ * burger by a touch close of a keyboard-opened drawer, asserted for the first open (chunk cold,
+ * no prior hover) and for a later open, on both mobile engines: Chromium for Android Chrome,
+ * WebKit for iOS Safari, each with real device emulation and touch input.
+ *
+ * The suite launches the engines itself (the config ships a single desktop Chromium project); see
+ * `support/mobileEngines.ts` for the WebKit CSP strip.
+ *
+ * The swipe-down close runs on Chromium only: it drives real touch input through the CDP input
+ * pipeline, which WebKit does not expose, and WebKit cannot construct the `Touch` objects a
+ * synthetic `TouchEvent` needs (the constructor throws) — so the swipe close is not covered on
+ * WebKit.
+ */
+test.describe('header and offers: focus ring after close', () => {
+  /** Launches the mobile engine with device emulation and the CSP strip where the engine's entry asks for it. */
+  const launchFocusEngine = async (
+    engine: MobileEngineType,
+    device: MobileEngineDevice,
+  ): Promise<{ browser: Browser; context: BrowserContext }> => {
+    const { browser, context } = await launchMobileEngine(engine, device)
+    await stripUpgradeInsecureRequestsOnContext(context, engine)
+    return { browser, context }
+  }
+
+  /** DOM focus and the visible ring of the element behind `locator`, read in the page. */
+  const focusStateOf = (locator: Locator): Promise<{ focused: boolean; focusVisible: boolean }> =>
+    locator.evaluate((element) => ({
+      focused: element === document.activeElement,
+      focusVisible: element.matches(':focus-visible'),
+    }))
+
+  /** CDP swipe down from the drawer handle: real touch input through the pipeline (Chromium only). */
+  const swipeDownCdp = async (page: Page, context: BrowserContext): Promise<void> => {
+    const handle = drawer(page).locator('> div').nth(1).locator('> div').nth(0)
+    const box = await handle.boundingBox()
+    if (box === null) throw new Error('drawer handle has no bounding box')
+    const session = await context.newCDPSession(page)
+    await dispatchTouchPath(page, session, {
+      x: box.x + box.width / 2,
+      y: box.y + 4,
+      clientYs: Array.from({ length: 20 }, (_, index) => box.y + 4 + 24 * (index + 1)),
+      moveDelayMs: 18,
+      settleMs: 80,
+    })
+  }
+
+  /** Opens the drawer the way a visitor would — touch tap, mouse click or keyboard — and settles it. */
+  const openDrawer = async (page: Page, how: 'tap' | 'click' | 'keyboard'): Promise<void> => {
+    if (how === 'tap') await burger(page).tap()
+    else if (how === 'click') await burger(page).click()
+    else {
+      await burger(page).focus()
+      await page.keyboard.press('Enter')
+    }
+    await expect(drawer(page)).toBeVisible()
+    await expect.poll(() => drawer(page).evaluate((element) => getComputedStyle(element).opacity)).toBe('1')
+  }
+
+  /** Closes the drawer the given way and waits for the exit to finish. */
+  const closeDrawer = async (
+    page: Page,
+    how: 'tapClose' | 'clickClose' | 'escape' | 'swipe' | 'navLink',
+    context: BrowserContext,
+  ): Promise<void> => {
+    if (how === 'tapClose') await drawer(page).getByRole('button', { name: CLOSE }).tap()
+    else if (how === 'clickClose') await drawer(page).getByRole('button', { name: CLOSE }).click()
+    else if (how === 'escape') await page.keyboard.press('Escape')
+    else if (how === 'swipe') await swipeDownCdp(page, context)
+    else await drawer(page).getByRole('navigation').getByRole('link').nth(0).tap()
+    await expect(drawer(page)).toBeHidden()
+    await expect(burger(page)).toHaveAttribute('aria-expanded', 'false')
+  }
+
+  /** The offer card and sheet popup, self-contained so the matrix reads linearly. */
+  const sheetCard = (page: Page) => page.getByRole('button', { name: offers.create.cardTitle })
+  const sheetPopup = (page: Page) => page.getByRole('dialog')
+  const sheetClose = (page: Page) => page.getByRole('button', { name: offers.sheetCloseLabel })
+
+  /** Opens the sheet the given way and waits for its entrance to settle. */
+  const openSheet = async (page: Page, how: 'tap' | 'click' | 'keyboard'): Promise<void> => {
+    if (how === 'tap') await sheetCard(page).tap()
+    else if (how === 'click') await sheetCard(page).click()
+    else {
+      await sheetCard(page).focus()
+      await page.keyboard.press('Enter')
+    }
+    await expect(sheetPopup(page)).toBeVisible()
+  }
+
+  /** Closes the sheet the given way and waits for it to leave the DOM. */
+  const closeSheet = async (page: Page, how: 'tapClose' | 'clickClose' | 'escape'): Promise<void> => {
+    if (how === 'tapClose') await sheetClose(page).tap()
+    else if (how === 'clickClose') await sheetClose(page).click()
+    else await page.keyboard.press('Escape')
+    await expect(sheetPopup(page)).toHaveCount(0)
+  }
+
+  /**
+   * Runs one open/close pair twice — once with a cold chunk (first open), once warm (later open) —
+   * and asserts the focus target after each close: DOM focus on the control that opened the layer,
+   * with the ring only when a keyboard interaction closed it.
+   */
+  const firstAndLater = async (
+    page: Page,
+    open: (page: Page) => Promise<void>,
+    close: (page: Page) => Promise<void>,
+    focusTarget: (page: Page) => Locator,
+    expectRing: boolean,
+  ): Promise<void> => {
+    for (const round of ['first', 'later'] as const) {
+      await open(page)
+      await close(page)
+      await expect
+        .poll(() => focusStateOf(focusTarget(page)), `${round} open: the opening control must hold DOM focus`)
+        .toEqual({ focused: true, focusVisible: expectRing })
+    }
+  }
+
+  for (const { name, engine, device } of MOBILE_ENGINES) {
+    test.describe(name, () => {
+      /**
+       * Launches the engine with device emulation, opens `/` on a fresh page and tears the
+       * browser down, so each test body is only its `firstAndLater` call.
+       */
+      const withMobilePage = async (
+        baseURL: string | undefined,
+        run: (page: Page, context: BrowserContext) => Promise<void>,
+      ): Promise<void> => {
+        const { browser, context } = await launchFocusEngine(engine, device)
+        try {
+          const page = await context.newPage()
+          await page.goto(`${baseURL}/`)
+          await page.waitForLoadState('networkidle')
+          await run(page, context)
+        } finally {
+          await context.close()
+          await browser.close()
+        }
+      }
+
+      test('tap open + tap close control: no ring on the burger (first and later open)', async ({ baseURL }) => {
+        await withMobilePage(baseURL, (page, context) =>
+          firstAndLater(
+            page,
+            (page) => openDrawer(page, 'tap'),
+            (page) => closeDrawer(page, 'tapClose', context),
+            burger,
+            false,
+          ),
+        )
+      })
+
+      test('tap open + swipe-down close: no ring on the burger (first and later open)', async ({ baseURL }) => {
+        test.skip(engine === webkit, 'CDP touch input is Chromium-only; WebKit cannot synthesize TouchEvents')
+        await withMobilePage(baseURL, (page, context) =>
+          firstAndLater(
+            page,
+            (page) => openDrawer(page, 'tap'),
+            (page) => closeDrawer(page, 'swipe', context),
+            burger,
+            false,
+          ),
+        )
+      })
+
+      test('mouse click open + click close: no ring on the burger (first and later open)', async ({ baseURL }) => {
+        await withMobilePage(baseURL, (page, context) =>
+          firstAndLater(
+            page,
+            (page) => openDrawer(page, 'click'),
+            (page) => closeDrawer(page, 'clickClose', context),
+            burger,
+            false,
+          ),
+        )
+      })
+
+      test('keyboard open + Escape: the burger keeps the visible ring (first and later open)', async ({ baseURL }) => {
+        await withMobilePage(baseURL, (page, context) =>
+          firstAndLater(
+            page,
+            (page) => openDrawer(page, 'keyboard'),
+            (page) => closeDrawer(page, 'escape', context),
+            burger,
+            true,
+          ),
+        )
+      })
+
+      test('keyboard open + tap close control: no ring on the burger (first and later open)', async ({ baseURL }) => {
+        await withMobilePage(baseURL, (page, context) =>
+          firstAndLater(
+            page,
+            (page) => openDrawer(page, 'keyboard'),
+            (page) => closeDrawer(page, 'tapClose', context),
+            burger,
+            false,
+          ),
+        )
+      })
+
+      test('tap open + tap a nav link: no ring on the burger (first and later open)', async ({ baseURL }) => {
+        await withMobilePage(baseURL, (page, context) =>
+          firstAndLater(
+            page,
+            (page) => openDrawer(page, 'tap'),
+            (page) => closeDrawer(page, 'navLink', context),
+            burger,
+            false,
+          ),
+        )
+      })
+
+      test('offer sheet: tap open + tap close control: no ring on the card (first and later open)', async ({
+        baseURL,
+      }) => {
+        await withMobilePage(baseURL, (page) =>
+          firstAndLater(
+            page,
+            (page) => openSheet(page, 'tap'),
+            (page) => closeSheet(page, 'tapClose'),
+            sheetCard,
+            false,
+          ),
+        )
+      })
+
+      test('offer sheet: mouse click open + click close: no ring on the card (first and later open)', async ({
+        baseURL,
+      }) => {
+        await withMobilePage(baseURL, (page) =>
+          firstAndLater(
+            page,
+            (page) => openSheet(page, 'click'),
+            (page) => closeSheet(page, 'clickClose'),
+            sheetCard,
+            false,
+          ),
+        )
+      })
+
+      test('offer sheet: keyboard open + Escape: the card keeps the visible ring (first and later open)', async ({
+        baseURL,
+      }) => {
+        await withMobilePage(baseURL, (page) =>
+          firstAndLater(
+            page,
+            (page) => openSheet(page, 'keyboard'),
+            (page) => closeSheet(page, 'escape'),
+            sheetCard,
+            true,
+          ),
+        )
+      })
     })
   }
 })

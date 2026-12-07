@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { HERO_CTA_ID, SECTION_IDS } from '../lib/anchors'
+import { expect, newGuardedContext, test } from './support/test'
+import { HERO_CTA_ID, SECTION_IDS } from '../lib/navigation/anchors'
 
 /**
  * QA check 4a-1 (role contract): every computed design value on the key elements must exist
@@ -22,6 +22,7 @@ type AuditParams = {
   heroCtaId: string
   methodId: string
   offerSectionId: string
+  finalCtaId: string
 }
 /**
  * Typography box of a rendered Button: the type step and weight, the padding and height of the size
@@ -43,7 +44,7 @@ type AuditResult = {
   acceptedFluid: string[]
   fontStacks: string[]
   loadedFontFamilies: string[]
-  buttons: { primaryLg: ButtonSpec | null; headerSm: ButtonSpec | null }
+  buttons: { primaryLg: ButtonSpec | null; headerSm: ButtonSpec | null; finalCtaLg: ButtonSpec | null }
   /** First family name of `--softn-font-body` / `--softn-font-display`, as the package publishes them. */
   bodyTokenFamily: string
   displayTokenFamily: string
@@ -64,6 +65,7 @@ const auditInPage = ({
   heroCtaId,
   methodId,
   offerSectionId,
+  finalCtaId,
 }: AuditParams): AuditResult & { thirdParty: string[] } => {
   // The probe wrapper carries this color so tokens that are not colors (invalid at
   // computed-value time) resolve to it instead of leaking an inherited real color.
@@ -208,7 +210,7 @@ const auditInPage = ({
     logo: document.querySelector("header a[href='/']"),
     navLink: document.querySelector('header nav a'),
     toggle: document.querySelector('header button'),
-    cta: document.querySelector("header a[href='#reservation']"),
+    cta: document.querySelector("header [data-state] a[href='#assistant']"),
     main: document.querySelector('main'),
     // Hero (#10): eyebrow, the page h1, subtitle, reassurance, the two CTAs, the indicator, its
     // badge, the content container (section padding) and the section itself.
@@ -242,6 +244,38 @@ const auditInPage = ({
     offerKicker2: offerCards[1]?.querySelector('span') ?? null,
     offerTitle2: offerCards[1]?.querySelector('h3') ?? null,
     offerPill2: offerCards[1]?.querySelector('li') ?? null,
+    // Method (#13): the section, its content box (section rhythm), the heading and its highlighted
+    // second part, the intro, then the diagram's stage header — loop label and the announced status
+    // sentence. The SVG shapes are painted with `fill`/`stroke`, which the color probes above do not
+    // read; their token source is covered by `e2e/method.spec.ts` (lane label fill against the
+    // eyebrow's foreground-tertiary) and by the static audit in the QA report.
+    methodSection: document.getElementById(methodId),
+    methodContent: document.querySelector(`#${methodId} > div`),
+    methodEyebrow: document.querySelector(`#${methodId} > div > p`),
+    methodH2: document.querySelector(`#${methodId} h2`),
+    methodH2Highlight: document.querySelector(`#${methodId} h2 span`),
+    methodIntro: document.querySelector(`#${methodId} > div > p:last-of-type`),
+    methodTrack: document.querySelector('[data-diagram-track]'),
+    methodStage: document.querySelector('[data-diagram-stage]'),
+    methodLoopLabel: document.querySelector('[data-diagram-stage] > div > p'),
+    methodStatus: document.querySelector('[data-diagram-stage] [aria-live="polite"]'),
+    // Method timeline (#14): the list, its first block and the four elements that paint inside it —
+    // caption line, decorative dot, step title, step text. The pin offsets themselves are covered by
+    // `e2e/methodTimeline.spec.ts` against the live header height.
+    methodTimeline: document.querySelector(`#${methodId} > ol`),
+    methodStep: document.querySelector(`#${methodId} > ol > li`),
+    methodStepCaption: document.querySelector(`#${methodId} > ol > li > p`),
+    methodStepDot: document.querySelector(`#${methodId} > ol > li > p > span`),
+    methodStepTitle: document.querySelector(`#${methodId} > ol > li > h3`),
+    methodStepText: document.querySelector(`#${methodId} > ol > li > h3 + p`),
+    // Final CTA (#appel): the section, its content box, the h2, the paragraph, and the booking CTA.
+    // The content box is the section's non-aria-hidden direct div child: the glow div is the first
+    // `> div` in DOM order, so a plain `> div` would audit the glow instead of the content.
+    finalCtaSection: document.getElementById(finalCtaId),
+    finalCtaContent: document.querySelector(`#${finalCtaId} > div:not([aria-hidden])`),
+    finalCtaH2: document.querySelector(`#${finalCtaId} h2`),
+    finalCtaBody: document.querySelector(`#${finalCtaId} p`),
+    finalCtaButton: document.querySelector(`#${finalCtaId} a[href='#assistant']`),
   }
 
   const mismatches: string[] = []
@@ -321,7 +355,11 @@ const auditInPage = ({
       lineHeightRatio: fontSize > 0 ? Number((lineHeight / fontSize).toFixed(3)) : 0,
     }
   }
-  const buttons = { primaryLg: readButton(elements.heroPrimaryCta), headerSm: readButton(elements.cta) }
+  const buttons = {
+    primaryLg: readButton(elements.heroPrimaryCta),
+    headerSm: readButton(elements.cta),
+    finalCtaLg: readButton(elements.finalCtaButton),
+  }
 
   wrapper.remove()
 
@@ -350,7 +388,7 @@ const auditInPage = ({
 
 for (const theme of ['dark', 'light'] as const) {
   test(`computed styles match @softnio-labs/tokens values (${theme})`, async ({ browser }, testInfo) => {
-    const ctx = await browser.newContext({
+    const ctx = await newGuardedContext(browser, {
       viewport: { width: 1280, height: 800 },
       colorScheme: theme,
     })
@@ -360,7 +398,7 @@ for (const theme of ['dark', 'light'] as const) {
       const url = new URL(req.url())
       if (url.hostname !== 'localhost' && !url.hostname.startsWith('127.')) external.push(req.url())
     })
-    await page.goto('/preview')
+    await page.goto('/')
     await expect(page.locator('header')).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     const result = await page.evaluate(auditInPage, {
@@ -369,6 +407,7 @@ for (const theme of ['dark', 'light'] as const) {
       heroCtaId: HERO_CTA_ID,
       methodId: SECTION_IDS.method,
       offerSectionId: SECTION_IDS.offers,
+      finalCtaId: SECTION_IDS.finalCta,
     } satisfies AuditParams)
 
     // Sanity: the audit is meaningless if it collected no tokens.
@@ -377,10 +416,11 @@ for (const theme of ['dark', 'light'] as const) {
 
     // Button size contract: large = body-md 16 px + space-5 padding + size-lg height, small = body-sm
     // 14 px + space-3 padding + size-sm height, weight 600 on both (design-system Button SIZES).
-    const { primaryLg, headerSm } = result.buttons
+    const { primaryLg, headerSm, finalCtaLg } = result.buttons
     expect(primaryLg, 'hero primary CTA (Button lg)').not.toBeNull()
     expect(headerSm, 'header booking CTA (Button sm)').not.toBeNull()
-    if (primaryLg && headerSm) {
+    expect(finalCtaLg, '#appel booking CTA (Button lg)').not.toBeNull()
+    if (primaryLg && headerSm && finalCtaLg) {
       expect(primaryLg.fontSize, 'Button lg type step (body-md)').toBe(16)
       expect(primaryLg.fontWeight, 'Button lg weight').toBe('600')
       expect(primaryLg.paddingInline, 'Button lg inline padding (space-5)').toBe('20px')
@@ -389,6 +429,11 @@ for (const theme of ['dark', 'light'] as const) {
       expect(headerSm.fontWeight, 'Button sm weight').toBe('600')
       expect(headerSm.paddingInline, 'Button sm inline padding (space-3)').toBe('12px')
       expect(headerSm.minHeight, 'Button sm height (size-sm)').toBe(36)
+      // The #appel CTA is the same Button lg as the hero's: same type step, padding, height, face.
+      expect(finalCtaLg.fontSize, 'Button lg type step (body-md)').toBe(16)
+      expect(finalCtaLg.fontWeight, 'Button lg weight').toBe('600')
+      expect(finalCtaLg.paddingInline, 'Button lg inline padding (space-5)').toBe('20px')
+      expect(finalCtaLg.minHeight, 'Button lg height (size-lg)').toBe(52)
 
       // Button face and line-height (the loop-2 fix Mel approved): the design system's Button paints
       // the label in the *body* face — `--softn-font-body`, Plus Jakarta Sans — at line-height 1, at
@@ -400,6 +445,7 @@ for (const theme of ['dark', 'light'] as const) {
       for (const [label, spec] of [
         ['lg', primaryLg],
         ['sm', headerSm],
+        ['lg', finalCtaLg],
       ] as const) {
         expect(firstFamily(spec.fontFamily), `Button ${label} label face`).toBe(bodyFace)
         expect(spec.fontFamily.toLowerCase().includes(displayFace), `Button ${label} uses the display face`).toBe(false)

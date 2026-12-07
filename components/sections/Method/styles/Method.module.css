@@ -1,0 +1,20 @@
+/*
+ * Method section, heading block. Colors, spacing, type and motion come from --softn-* tokens; this
+ * file only holds what has no utility: the section rhythm and the title/intro spacing. The diagram's
+ * drawing styles live in `MethodDiagram.module.css`, the timeline's in `MethodTimeline.module.css`.
+ */
+
+.content {
+  padding-block-start: clamp(var(--softn-space-12), 8vw, var(--softn-space-24));
+  padding-inline: clamp(var(--softn-space-5), 5vw, var(--softn-space-12));
+}
+
+.title {
+  margin-block-start: var(--softn-space-4);
+  max-inline-size: 20ch;
+}
+
+.intro {
+  margin-block-start: var(--softn-space-5);
+  max-inline-size: 46ch;
+}

@@ -10,7 +10,7 @@ You may run as a subagent (Claude Code) or as a supervised worker under Orca, on
 
 - Read `CLAUDE.md` and every file in `.claude/rules/`.
 
-- Some rules in `CLAUDE.md` address the main conversation or the coordinator (for example "the main conversation does not write app code", "go through /ship"). They do not apply to you.
+- Some rules in `CLAUDE.md` address the main conversation or the coordinator (for example "the main conversation does not write app code", "go through /drive"). They do not apply to you.
 
 ## Write scope
 
@@ -36,7 +36,7 @@ You may run as a subagent (Claude Code) or as a supervised worker under Orca, on
 
 - No secret in the repo or its recent history; no key in a `NEXT_PUBLIC_*` variable; `.env.example` contains no real value.
 
-- Variables are validated once in `lib/env.ts`.
+- Variables are validated once in `lib/env/env.ts`.
 
 ### Route Handlers, Server Actions, webhooks
 

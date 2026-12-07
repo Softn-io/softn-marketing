@@ -1,0 +1,398 @@
+'use client'
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight } from 'lucide-react'
+import { useIsFramed } from '@/hooks/useIsFramed'
+import type { BookingSlot } from '@/lib/booking/availability'
+import { groupSlotsByDay } from '@/lib/booking/days'
+import { formatBookingDayLongLabel } from '@/lib/booking/labels'
+import { BOOKING_RULES } from '@/lib/booking/rules'
+import { interpolate } from '@/lib/text/interpolate'
+import { prefersReducedMotion } from '@/lib/browser/motion'
+import { agent } from '@/locales/fr/agent'
+import { chatbot } from '@/locales/fr/chatbot'
+import { BOOKING_HONEYPOT_FIELD } from '@/schemas/bookingLimits'
+import { SlotChooser } from '@components/booking/SlotChooser/SlotChooser'
+import { Button } from '@components/ui/Button'
+import { AgentMessageText } from './AgentMessageText'
+import { AgentTypingIndicator } from './AgentTypingIndicator'
+import { BookingRecap } from './BookingRecap'
+import { agentSpeakerLabel } from './data/agentMessages'
+import { BOOKING_QUESTION_STEPS, BOOKING_STEPS, bookingQuestionOf } from './data/bookingQuestions'
+import { boxOf, fitsInRoom, revealBox, type ViewportBox } from './data/revealInViewport'
+import { useBookingFlow } from './hooks/useBookingFlow'
+import styles from './styles/Booking.module.css'
+
+/** Day the visitor picked in the slot chooser, with the availability it was picked against. */
+type SlotDayPick = {
+  readonly dayKey: string
+  readonly slots: readonly BookingSlot[]
+}
+
+/** Props of {@link BookingFlow}. */
+export type BookingFlowProps = {
+  /** Called when the visitor abandons the flow: nothing collected is kept or sent. */
+  onCancel: () => void
+  /** Called when the visitor refuses the consent: nothing is collected at all. */
+  onDecline: () => void
+  /** Called when the visitor starts a new booking after a confirmed one. */
+  onRestart: () => void
+}
+
+/**
+ * Brings the newest message, then the controls of the current step, into view.
+ *
+ * The window is scrolled directly, never an inner box: the section clips its own overflow, so a
+ * `scrollIntoView` there can move a container the visitor cannot scroll back. The block to keep
+ * visible is the union of the newest transcript line and the step's own area, which holds the field,
+ * the chips or the chooser the visitor answers with. When that union outgrows the room under the
+ * header — a long message above a tall chooser, on a short viewport — the step is revealed alone, so
+ * the control the flow just focused leads and stays inside the viewport even when the step itself
+ * overflows. The reveal itself moves the page by what the block is missing only (see
+ * {@link revealBox}), so a reveal never bounces the page, and the scroll stops at the block instead
+ * of carrying the section after the assistant into the viewport. The step area holds its own foot gap
+ * as a bottom padding, so the control never ends on the bottom edge of the viewport.
+ *
+ * @param container The flow's root element.
+ * @param reducedMotion True when the visitor asked for less motion.
+ */
+const revealInView = (container: HTMLElement, reducedMotion: boolean): void => {
+  const transcript = container.querySelector<HTMLElement>('[data-booking-transcript]')
+  const newest = boxOf(transcript?.lastElementChild)
+  const step = boxOf(container.querySelector<HTMLElement>('[data-booking-step]'))
+
+  const boxes = [newest, step].filter((box): box is ViewportBox => box !== null)
+  if (boxes.length === 0) return
+
+  const block: ViewportBox = {
+    top: Math.min(...boxes.map((box) => box.top)),
+    bottom: Math.max(...boxes.map((box) => box.bottom)),
+  }
+
+  revealBox(step !== null && !fitsInRoom(block) ? step : block, reducedMotion)
+}
+
+/**
+ * Reservation flow of the assistant section: consent, need, slot, identity, recap, confirmation.
+ *
+ * The flow is its own island, mounted lazily: it holds its own answers, renders its own transcript
+ * and calls its own two endpoints, so no booking answer ever reaches the assistant conversation or
+ * its history. Every step is a real form or a group of real buttons, the transcript is a polite live
+ * region, focus moves to the control of the new step without scrolling it on its own (the flow
+ * scrolls the page itself, so the two cannot fight), Escape abandons the flow, and the honeypot field
+ * stays out of both the tab order and the accessibility tree. While the document is framed, every
+ * control of the flow renders natively disabled and Escape abandons nothing: the framed page stays the
+ * page visitors see, but it cannot answer, pick or send anything.
+ */
+export const BookingFlow = ({ onCancel, onDecline, onRestart }: BookingFlowProps) => {
+  const flow = useBookingFlow()
+  const framed = useIsFramed()
+  const flowRef = useRef<HTMLElement | null>(null)
+
+  // One predictable focus move per step, once the question of that step is on screen: the field that
+  // asks, the chip that answers, the heading that sums up. Nothing else in the page takes focus, and
+  // focus never scrolls: the effect below owns scrolling, so a smooth scroll is not cancelled here.
+  // The slot step's control is the day-then-time chooser, which appears only once the availability
+  // has arrived: the slots are part of the condition, so the move lands on it rather than on the
+  // container that was the only thing there while it was loading.
+  useEffect(() => {
+    if (!flow.stepReady) return
+
+    const container = flowRef.current
+    if (container === null) return
+    const target = container.querySelector<HTMLElement>('[data-booking-focus]') ?? container
+    target.focus({ preventScroll: true })
+  }, [flow.slots, flow.step, flow.stepReady])
+
+  // Every new message, and every step whose control appears, brings the conversation with it: the
+  // newest line and that control are shown under the sticky header, with the shortest scroll that
+  // does it. A new availability counts as the control appearing: the chooser is taller than the
+  // question above it, so the page follows again once it is there. The reveal runs before the paint:
+  // the step is never painted once at the old position and then scrolled.
+  useLayoutEffect(() => {
+    const container = flowRef.current
+    if (container === null) return
+
+    revealInView(container, prefersReducedMotion())
+  }, [flow.entries.length, flow.slots, flow.step, flow.stepReady])
+
+  const question = bookingQuestionOf(flow.step)
+  const textField = question !== null && question.kind === 'text' ? question : null
+  const chipField = question !== null && question.kind === 'chip' ? question : null
+  const confirming = flow.status === 'confirming'
+  const showCounter = flow.stepReady && flow.questionNumber > 0 && flow.step !== BOOKING_STEPS.recap
+  const fieldErrorText = flow.fieldError === null || textField === null ? null : textField.errorCopy
+
+  const slotDays = useMemo(() => groupSlotsByDay(flow.slots, BOOKING_RULES), [flow.slots])
+  const [dayPick, setDayPick] = useState<SlotDayPick | null>(null)
+
+  // The pick only holds for the availability it was made against: a reloaded list (a retry, or the
+  // fresh read that follows a slot taken meanwhile) starts again on its first day, so a day that
+  // emptied in the meantime is never kept.
+  const pickedDayKey = dayPick !== null && dayPick.slots === flow.slots ? dayPick.dayKey : (slotDays[0]?.key ?? null)
+
+  const pickedDayLongLabel = pickedDayKey === null ? '' : formatBookingDayLongLabel(pickedDayKey, BOOKING_RULES)
+  const slotsFailed = flow.error === 'slots-unavailable' || flow.error === 'network' || flow.error === 'rate-limited'
+
+  return (
+    <section
+      className={styles.flow}
+      aria-label={chatbot.suggestions.book}
+      ref={flowRef}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !framed) onCancel()
+      }}
+    >
+      <ol className={styles.transcript} data-booking-transcript aria-live="polite" aria-relevant="additions text">
+        {flow.entries.map((entry) => (
+          <li key={entry.key} className={styles.line}>
+            <p className={`${styles.speaker} text-caption uppercase`}>{agentSpeakerLabel(entry.speaker)}</p>
+            <p className={`${styles.lineText} text-body-md text-foreground`}>
+              <AgentMessageText template={entry.template} contactLinkLabel={chatbot.contactPageLinkLabel} />
+            </p>
+          </li>
+        ))}
+        {flow.typing ? (
+          <li className={styles.line} data-booking-typing>
+            <AgentTypingIndicator />
+          </li>
+        ) : null}
+        {confirming ? (
+          <li className={styles.line}>
+            <p className={`${styles.speaker} text-caption uppercase`}>{agentSpeakerLabel('assistant')}</p>
+            <p className={`${styles.lineText} text-body-md text-foreground`} role="status">
+              {chatbot.loading.message}
+            </p>
+          </li>
+        ) : null}
+      </ol>
+
+      <div className={styles.step} data-booking-step>
+        {flow.stepReady ? (
+          <>
+            {showCounter ? (
+              <p className={`${styles.progressLabel} text-caption uppercase`}>
+                {interpolate(chatbot.booking.step, {
+                  current: String(flow.questionNumber),
+                  total: String(BOOKING_QUESTION_STEPS.length),
+                })}
+              </p>
+            ) : null}
+
+            {flow.step === BOOKING_STEPS.consent ? (
+              <div className={styles.actions}>
+                <Button size="lg" data-booking-focus onClick={flow.acceptConsent} disabled={framed}>
+                  {chatbot.consent.accept}
+                </Button>
+                <button type="button" className={styles.quiet} onClick={onDecline} disabled={framed}>
+                  {chatbot.consent.decline}
+                </button>
+              </div>
+            ) : null}
+
+            {textField !== null ? (
+              <form
+                className={styles.field}
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  flow.submitStep()
+                }}
+              >
+                <label className={`${styles.label} text-body-sm`} htmlFor={`booking-${flow.step}`}>
+                  {textField.field}
+                </label>
+                <div className={`${styles.inputRow} ${fieldErrorText === null ? '' : styles['inputRow-invalid']}`}>
+                  <input
+                    id={`booking-${flow.step}`}
+                    className={styles.input}
+                    type={textField.inputType}
+                    value={flow.fieldValue}
+                    placeholder={textField.example ?? undefined}
+                    autoComplete={textField.autoComplete}
+                    data-booking-focus
+                    aria-invalid={fieldErrorText === null ? undefined : true}
+                    aria-describedby={fieldErrorText === null ? undefined : `booking-${flow.step}-error`}
+                    disabled={framed}
+                    onChange={(event) => flow.setFieldValue(event.target.value)}
+                    onBlur={flow.blurStep}
+                  />
+                  {textField.optional ? (
+                    <button type="button" className={styles['skip-inline']} onClick={flow.skipStep} disabled={framed}>
+                      {chatbot.booking.steps.skip}
+                    </button>
+                  ) : null}
+                  <button
+                    type="submit"
+                    className={styles.send}
+                    aria-label={agent.sendLabel}
+                    disabled={!flow.canContinue || confirming || framed}
+                  >
+                    <ArrowRight aria-hidden="true" />
+                  </button>
+                </div>
+                {fieldErrorText !== null ? (
+                  <p id={`booking-${flow.step}-error`} className={`${styles.fieldError} text-body-sm`} role="alert">
+                    {fieldErrorText}
+                  </p>
+                ) : null}
+              </form>
+            ) : null}
+
+            {flow.step === BOOKING_STEPS.slot ? (
+              flow.status === 'loading-slots' ? (
+                <p className={styles.status} role="status">
+                  {chatbot.booking.slots.loading}
+                </p>
+              ) : slotsFailed ? (
+                <div className={styles.error} role="alert">
+                  <p className={styles.errorText}>
+                    <AgentMessageText
+                      template={chatbot.booking.slots.unavailable}
+                      contactLinkLabel={chatbot.contactPageLinkLabel}
+                    />
+                  </p>
+                  <button type="button" className={styles.quiet} onClick={flow.retry} disabled={framed}>
+                    {chatbot.error.retry}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* A slot taken between two confirmations keeps its message and shows the fresh
+                      availability below it: the visitor reads what happened and picks again from what
+                      is really free. */}
+                  {flow.error === 'slot-taken' ? (
+                    <div className={styles.error} role="alert">
+                      <p className={styles.errorText}>{chatbot.error.slotTaken}</p>
+                    </div>
+                  ) : null}
+
+                  {slotDays.length === 0 ? (
+                    <p className={styles.status}>
+                      <AgentMessageText
+                        template={chatbot.booking.slots.none}
+                        contactLinkLabel={chatbot.contactPageLinkLabel}
+                      />
+                    </p>
+                  ) : (
+                    <>
+                      {/* The chat keeps no pressed time: a tap on a time commits the slot at once. */}
+                      <SlotChooser
+                        days={slotDays}
+                        pickedDayKey={pickedDayKey}
+                        pickedSlotStart={null}
+                        dayLabel={chatbot.booking.slots.dayLabel}
+                        timeLabel={interpolate(chatbot.booking.slots.timeLabel, { day: pickedDayLongLabel })}
+                        dayGroupLabel={chatbot.booking.slots.dayGroupLabel}
+                        timeGroupLabel={interpolate(chatbot.booking.slots.timeGroupLabel, {
+                          day: pickedDayLongLabel,
+                        })}
+                        timezoneNote={chatbot.booking.slots.timezoneNote}
+                        focusAnchor
+                        disabled={framed}
+                        onPickDay={(dayKey) => setDayPick({ dayKey, slots: flow.slots })}
+                        onPickTime={flow.chooseSlot}
+                      />
+                    </>
+                  )}
+                </>
+              )
+            ) : null}
+
+            {chipField !== null ? (
+              <ul className={styles.chips} aria-label={chipField.field}>
+                {chipField.options.map((option) => (
+                  <li key={option}>
+                    <button
+                      type="button"
+                      className={styles.chip}
+                      data-booking-option={option}
+                      disabled={framed}
+                      onClick={() => flow.chooseOption(option)}
+                    >
+                      {option}
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <button
+                    type="button"
+                    className={styles.chip}
+                    data-booking-skip
+                    disabled={framed}
+                    onClick={flow.skipStep}
+                  >
+                    {chatbot.booking.steps.skip}
+                  </button>
+                </li>
+              </ul>
+            ) : null}
+
+            {flow.step === BOOKING_STEPS.recap ? (
+              <>
+                {flow.error === null ? null : (
+                  <div className={styles.error} role="alert">
+                    <p className={styles.errorText}>
+                      {flow.error === 'rate-limited' ? (
+                        chatbot.error.rateLimit
+                      ) : flow.error === 'network' ? (
+                        chatbot.error.network
+                      ) : (
+                        <AgentMessageText
+                          template={chatbot.error.booking}
+                          contactLinkLabel={chatbot.contactPageLinkLabel}
+                        />
+                      )}
+                    </p>
+                    <button type="button" className={styles.quiet} onClick={flow.retry} disabled={framed}>
+                      {chatbot.error.retry}
+                    </button>
+                  </div>
+                )}
+                <BookingRecap
+                  rows={flow.recap}
+                  choices={flow.editChoices}
+                  canConfirm={flow.canConfirm}
+                  confirming={confirming}
+                  onEdit={flow.editStep}
+                  onConfirm={flow.confirm}
+                />
+              </>
+            ) : null}
+
+            {flow.step === BOOKING_STEPS.done ? (
+              <div className={styles.success}>
+                <h3 className={styles.successTitle} data-booking-focus tabIndex={-1}>
+                  {chatbot.booking.success.title}
+                </h3>
+                <button type="button" className={styles.quiet} onClick={onRestart} disabled={framed}>
+                  {chatbot.booking.success.restart}
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      {/* Honeypot: a bot fills every field it finds, a visitor never reaches this one. */}
+      <div className={styles.honeypot} aria-hidden="true">
+        <input
+          type="text"
+          name={BOOKING_HONEYPOT_FIELD}
+          value={flow.honeypot}
+          tabIndex={-1}
+          autoComplete="off"
+          data-booking-honeypot
+          onChange={(event) => flow.setHoneypot(event.target.value)}
+        />
+      </div>
+
+      {flow.step === BOOKING_STEPS.done ? null : (
+        <button type="button" className={styles.quiet} onClick={onCancel} disabled={framed}>
+          {chatbot.booking.cancel}
+        </button>
+      )}
+    </section>
+  )
+}

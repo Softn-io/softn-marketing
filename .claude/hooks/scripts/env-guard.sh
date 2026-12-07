@@ -54,7 +54,7 @@ if [ "$verdict" != "ok" ]; then
 BLOCKED: .env files are developer-managed and may contain secrets (no reading, no writing).
 
 If you need to:
-  - Know an env var       -> read .env.example and lib/env.ts (Zod schema)
+  - Know an env var       -> read .env.example and lib/env/env.ts (Zod schema)
   - Add a new env var     -> escalate with: name + purpose + scope (dev/preview/prod) + whether it is a secret
   - Document an env var   -> update .env.example (allowed) and the README
 

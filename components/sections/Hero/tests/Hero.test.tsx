@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HERO_CTA_ID } from '@/lib/anchors'
-import { ASSISTANT_INTENT_EVENT, ASSISTANT_INTENTS } from '@/lib/assistant/intent'
-import { interpolate } from '@/lib/interpolate'
+import { HERO_CTA_ID, SECTION_IDS } from '@/lib/navigation/anchors'
+import { interpolate } from '@/lib/text/interpolate'
 import { ASSISTANT_NAME } from '@/locales/fr/chatbot'
 import { hero } from '@/locales/fr/hero'
 import { Hero } from '../Hero'
@@ -76,19 +75,11 @@ describe('Hero', () => {
     expect(screen.getByText(hero.reassurance)).toBeTruthy()
   })
 
-  it('primary call to action: hero CTA id, in-page link to the assistant, booking intent on click', () => {
-    const received = vi.fn()
-    const listener = (event: Event): void => received((event as CustomEvent).detail)
-    window.addEventListener(ASSISTANT_INTENT_EVENT, listener)
+  it('primary call to action: hero CTA id and in-page link to the assistant', () => {
     render(<Hero />)
     const cta = screen.getByRole('link', { name: hero.cta.primary })
     expect(cta.getAttribute('id')).toBe(HERO_CTA_ID)
-    expect(cta.getAttribute('href')).toBe('#assistant')
-    const notCancelled = fireEvent.click(cta)
-    expect(received).toHaveBeenCalledWith({ intent: ASSISTANT_INTENTS.booking })
-    // Fire-and-forget event: the default anchor navigation is kept, nothing is prevented.
-    expect(notCancelled).toBe(true)
-    window.removeEventListener(ASSISTANT_INTENT_EVENT, listener)
+    expect(cta.getAttribute('href')).toBe(`#${SECTION_IDS.agent}`)
   })
 
   it('secondary call to action links to the method section', () => {
