@@ -79,7 +79,7 @@ permissions:
     resource: "playwright.config.ts"
     effect: allow
   - action: edit
-    resource: ".orchestration/reports/**"
+    resource: ".orchestration/reports/qa/**"
     effect: allow
   - action: read
     resource: "*.env"

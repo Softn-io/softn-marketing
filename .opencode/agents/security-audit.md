@@ -7,7 +7,7 @@ permissions:
     resource: "*"
     effect: deny
   - action: edit
-    resource: ".orchestration/reports/**"
+    resource: ".orchestration/reports/security-audit/**"
     effect: allow
   - action: read
     resource: "*.env"
