@@ -21,7 +21,7 @@ You write only inside the Ownership given in your task. Anything outside it is a
 - Colors, spacing, radii: `--softn-*` variables (from `@softnio-labs/tokens`) via `@theme`. Never raw values or arbitrary Tailwind values.
 - Exception: `--softn-button-*` and `--softn-input-*` composite color tokens have no Tailwind utility (excluded on purpose, see `nextjs.md`). Read them with `var(--softn-button-primary-background-default)` etc. directly in that component's own CSS, not as a Tailwind class.
 - Images with `next/image`, metadata via the `metadata` API, semantic HTML, WCAG 2.1 AA accessibility (visible focus, keyboard, `aria-*`).
-- Chatbot and Fillout embed: lazy-loaded. Do not implement them yourself: that is `chatbot-dev`'s job.
+- Chatbot and the booking flow: lazy-loaded. Do not implement them yourself: that is `chatbot-dev`'s job.
 
 ## From a Claude Design handoff bundle
 
