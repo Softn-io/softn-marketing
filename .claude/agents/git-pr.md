@@ -1,7 +1,7 @@
 ---
 name: git-pr
 description: Manages commits, branches and Pull Requests of the softn.io site following Conventional Commits and the develop/main flow. Use once the code is validated by qa and security-audit, to commit, push the branch and open the PR. Never merges.
-tools: Read, Glob, Grep, Bash
+tools: Read, Write, Glob, Grep, Bash
 model: haiku
 color: blue
 memory: project

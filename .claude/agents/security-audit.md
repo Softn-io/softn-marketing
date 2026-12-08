@@ -1,7 +1,7 @@
 ---
 name: security-audit
 description: Read-only security and GDPR compliance review of the softn.io site. Use before each PR or after a change touching secrets, Route Handlers, the chatbot, third parties (Airtable, Fillout, Umami), cookies or CI.
-tools: Read, Glob, Grep, Bash
+tools: Read, Write, Glob, Grep, Bash
 model: sonnet
 color: red
 memory: project

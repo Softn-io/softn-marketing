@@ -18,8 +18,9 @@ This file is generic. Everything specific to the repository (steps, roles, harne
 
 ## Ground rules
 
-- Load the `orchestration` skill first and follow its version-matched guide for every Orca command, flag and recovery step. Never write Orca commands from memory. The OpenCode launch recipe below was validated against one Orca version: if the guide contradicts it, follow the guide and tell the user.
-- Never delegate with a non-Orca sub-agent tool (Claude Code Task/Agent, OpenCode subagent). Never edit files yourself: you route, wait and synthesize.
+- Load the `orchestration` skill first and follow its version-matched guide for every Orca command, flag and recovery step. Never write Orca commands from memory. The `claude` and `opencode` launch recipes below were validated against Orca 1.4.286: if the guide contradicts them, follow the guide and tell the user.
+- Every Orca command the coordinator runs — every `orca orchestration …` verb and every `orca terminal …` verb — carries `--environment local`, because terminal handles belong to the server that issued them and `worker-start --environment local --terminal <handle>` only accepts a handle issued by this machine's Orca.
+- Never delegate with a non-Orca sub-agent tool (Claude Code Task/Agent, OpenCode subagent). Never edit files yourself, except the files you write in the policy's spec directory (specs, mail bodies, saved receipts, the audit snapshot): you route, wait and synthesize.
 - Workers cannot reach the user. A worker that needs a decision uses `ask` toward you; you bring the question to the user, then reply with the answer.
 - Task specs are written in clear, complete English. Never compress away a constraint. Terse styles apply only to the worker's `worker_done` summary.
 - Work in the ticket's own worktree, never in the main checkout (the one badged `principal`).
@@ -29,7 +30,8 @@ This file is generic. Everything specific to the repository (steps, roles, harne
 
 1. Read `docs/orchestration/dispatch.md`. If it does not exist, stop and tell the user: this repo has no policy file yet. Offer to draft one from the template, then wait.
 2. Confirm the Orca runtime responds and that the current workspace is the ticket's worktree on its own branch. If it is the main checkout, stop and ask the user to create a worktree for the ticket.
-3. Create one Run for this task (`orchestration run-create` requires an `--objective`).
+3. Create one Run for this task: `orca orchestration run-create --environment local --objective "<text>"`.
+4. Run the write-scope audit's `git status --porcelain --ignored` (see Write-scope audit in Step 2) once before any worker starts and report to the user any path already present that is neither tracked nor expected (for example an environment file copied by worktree setup). Record each reported path in the audit snapshot with its name, size and modification time, plus a content hash (`shasum -a 256`, or the platform's equivalent) for every file that is not protected; for a collapsed folder, record the listing of its files the same way. A protected file (such as an environment file) stays metadata only: read its name, size and modification time from a listing of the containing folder; never open, read or name it in a command. After that, the per-worker audit compares against this snapshot, so a path already reported at Step 0 is not reported again while its snapshot is unchanged; a new or changed one still is.
 
 ## Step 1 — Scoping
 
@@ -43,9 +45,20 @@ Execute the pipeline defined in the policy file, step by step.
 - Each role's write scope comes from the policy table. Restate it in the Task's Ownership.
 - Create a decision gate on the Task that depends on a human validation named by the policy. Resolve it only with the user's explicit approval.
 - A dependency request, new environment variable or any open decision arrives as an `ask`. Present it to the user with justification and alternatives, wait for the decision, then reply. Add nothing without approval.
-- `worker_done` messages let you synthesize findings; they never authorize you to edit files.
-- **Completion check.** Judge that a worker has finished with `orchestration worker-show --dispatch <id>` (succeeded and settled). Never rely on the first message returned by `orchestration check`: the Run mailbox keeps older messages. Trust a message only if its sender is your worker's terminal.
-- **Write-scope audit.** After every `worker_done`, run `git status --porcelain --ignored` in the worktree and compare it with the Ownership of that Task. Ignore the paths listed as expected in the policy file. Any other change, including a new ignored file such as `.env.test`, is a scope violation: do not fix or revert it yourself, report the file list to the user before continuing.
+- `worker_done` messages let you synthesize findings; they never authorize you to edit files other than the files you write in the policy's spec directory (specs, mail bodies, saved receipts, the audit snapshot).
+- **Completion check.** Judge that a worker has finished with `orchestration worker-show --environment local --dispatch <id>` (succeeded and settled). Never rely on the first message returned by `orchestration check`: the Run mailbox keeps older messages. Trust a message only if its sender is your worker's terminal. A coordinator never steers or reads a running worker through its terminal (a worker may be a chat with none): steer with `orca orchestration send --environment local --to dispatch:<id>` and read its output with `orca orchestration worker-read --environment local --dispatch <id>`.
+- **Write-scope audit.** A snapshot taken before each worker starts is compared with the worktree after its `worker_done`; a difference outside the Ownership of that Task, or of a parallel worker whose `worker_done` you have not yet audited, is a scope violation: do not fix or revert it yourself, report the file list to the user before continuing.
+  - **When to snapshot.** Before each worker starts; refresh it after each audit (see Parallel workers and refresh).
+  - **What the snapshot records.** For every file that is not protected, its name, size, modification time and a content hash (`shasum -a 256`, or the platform's equivalent); for a collapsed folder, the listing of its files the same way.
+  - **`git status` comparison and expected paths.** After every `worker_done`, run `git status --porcelain --ignored` in the worktree and compare it with the Ownership of that Task and with the Ownership of any parallel worker whose `worker_done` you have not yet audited. Ignore the paths listed as expected in the policy file, except the "expected, reported" ones (see Expected, reported paths); any other change, including a new ignored file such as `.env.test`, is a scope violation.
+  - **Collapsed folders.** When an expected path is a subfolder of a folder that git shows collapsed, list that folder with `git status --porcelain --ignored --untracked-files=all -- <folder>`; never run `--untracked-files=all` on the whole worktree, because it also lists every ignored dependency folder.
+  - **Non-ignored entries.** The snapshot records every entry `git status --porcelain` prints (modified, staged, added, renamed and untracked `??` entries, not only ` M`), because a further edit does not change their `git status` line; after `worker_done`, any of them whose recorded name, size, modification time or content hash changed, outside the finishing Task's Ownership or the Ownership of a parallel worker whose `worker_done` you have not yet audited, is a scope violation.
+  - **Step 0 baseline.** Ignore the Step 0 baseline paths whose snapshot (name, size, modification time and content hash) is unchanged; a baselined path that changed is a scope violation.
+  - **Spec directory.** The spec directory is the coordinator's own: after each `worker_done`, list it and compare it with the files you wrote (names, sizes, modification times and content hashes): any other file, or a file changed after you wrote it, is a scope violation.
+  - **Reports directory.** The policy's reports directory is checked the same way: snapshot its files (names, sizes, modification times and content hashes) before each worker starts, then after that worker's `worker_done` compare it with the snapshot; only files listed in that Task's Ownership, or in the Ownership of a parallel worker whose `worker_done` you have not yet audited, may be new or modified, and any other new or modified file there is a scope violation.
+  - **"Expected, reported" paths.** A path the policy marks "expected, reported" is not a scope violation, but the snapshot covers it: after that worker's `worker_done`, list every new or changed file there to the user in the summary (names only; the user opens them), instead of ignoring them.
+  - **Parallel workers and refresh.** The parallel-worker allowance is identical everywhere it appears: files in the Ownership of a parallel worker whose `worker_done` you have not yet audited may be new or changed. After each audit, refresh the snapshot, so a later change to an audited worker's files is a scope violation.
+  - **Protected files.** A protected file (such as an environment file) stays metadata only: read its name, size and modification time from a listing of the containing folder; never open, read or name it in a command.
 - **Status moves.** Apply the policy's status moves at the points it names, and only after verifying the fact yourself (for example, move to In Review only once you have checked that the PR exists and targets the right branch).
 - Verification loops: use the policy's maximum. Beyond it, explain the blocker to the user.
 - Never merge and never close the issue. The last step ends with a final gate giving the user the PR link and the points to validate.
@@ -54,27 +67,31 @@ Execute the pipeline defined in the policy file, step by step.
 
 Roles, harnesses and models come from the policy table, never from this file. Every role is defined by its agent file named in the policy, which points to the shared role contract.
 
-**Harness `claude`**. Use orchestration worker-start as the Orca guide describes. Pass a model or effort flag only when the policy table names a model; an empty cell means inherit. Some harnesses accept a model only in the current or an existing worktree, never together with creating a new one. Right after worker-start, name the worker's terminal after its role: orca terminal rename --terminal `<handle>` --title `<role>` (the handle comes from the worker-start output or worker-show; run orca terminal rename --help if the flags differ). Orca has no documented option to set the name at start, so this is a cosmetic fix: if it fails, continue and mention it once.
+Write Orca flags literally in each command; never store several flags in one shell variable (zsh does not split an unquoted variable into words).
+
+**Harness `claude`**. Create the Task as described in Task spec contract, then start the worker with `orca orchestration worker-start --environment local --task <task_id> --worktree current --agent claude [--model <model> [--effort <level>]]`. Pass `--model` only when the policy table names a model, and `--effort` only when the table names an effort next to that model; an empty cell means inherit. If the worker has a terminal (the worker-start receipt or `worker-show` names one), name it after its role: `orca terminal rename --environment local --terminal <handle> --title <role>` (run `orca terminal rename --help` if the flags differ); a chat worker needs no rename. Orca has no documented option to set the name at start, so this is a cosmetic fix: if it fails, continue and mention it once.
 
 **Harness `opencode`.** Orca cannot verify launch-time model selection for OpenCode, so never pass a model or agent flag. The agent, and therefore its model and permissions, comes from `.opencode/agents/<role>.md` and is chosen in the OpenCode `/agents` picker. Follow this recipe exactly:
 
 1. Create the terminal with the role as its title, and keep the returned handle:
-`orca terminal create --worktree <worktree> --title <role> --json --command "<opencode-command> --auto"`
+`orca terminal create --environment local --worktree <worktree> --title <role> --json --command "<opencode-command> --auto"`
 (`<opencode-command>` is named in the policy file.)
-2. `orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000`
-3. `orca terminal send --terminal <handle> --text "/agents" --enter`, pause about a second, then `orca terminal send --terminal <handle> --text "<role>" --enter`. Orca answers `provider: unsupported`, which is normal: it means the input was sent, not that it was applied.
+2. `orca terminal wait --environment local --terminal <handle> --for tui-idle --timeout-ms 60000`
+3. `orca terminal send --environment local --terminal <handle> --text "/agents" --enter`, pause about a second, then `orca terminal send --environment local --terminal <handle> --text "<role>" --enter`. Orca answers `provider: unsupported`, which is normal: it means the input was sent, not that it was applied. Typing into the terminal with `terminal send` is allowed here only because no worker exists yet; once the worker is started, steer only with `orchestration send`.
 4. **Confirm.** Run the terminal screen command from the policy file and read the prompt box line (the last `┃` line containing ` · `, just above the `▀▀▀` border). Its first element must be `<role>` (case-insensitive), and its model should match the model in the agent file. Do not search the rest of the output. If it does not match, close the terminal and try once more from step 1. If it still fails, use the fallback below. Never run `worker-start` on an unconfirmed agent.
-5. `orca orchestration worker-start --terminal <handle> --spec "<task spec>"`. Keep the Dispatch id it returns.
-6. Wait for completion as described in Step 2.
-7. `orca orchestration worker-release --dispatch <id>`, then **always** `orca terminal close --terminal <handle>`. Orca keeps hand-made terminals open after release.
+5. Create the Task as described in Task spec contract, then start the worker: `orca orchestration worker-start --environment local --terminal <handle> --task <task_id>` — no `--worktree`, `--model`, `--effort` or `--agent`. Keep the Dispatch id it returns.
+6. Judge completion with `orca orchestration worker-show --environment local --dispatch <id>`, as in Step 2, and read the worker's output with `orca orchestration worker-read --environment local --dispatch <id>`. Once the worker is started, never read it with `orca terminal read`; steering goes through `orca orchestration send --environment local --to dispatch:<id>`.
+7. `orca orchestration worker-release --environment local --dispatch <id>`. If it reports `retained` with reason `external_terminal` (the hand-made terminal of this recipe) or `already_released` (Orca auto-releases about two minutes after an accepted `worker_done`), close the terminal with `orca terminal close --environment local --terminal <handle>` (Orca keeps hand-made terminals open after release); if `terminal close` reports a missing handle, the terminal is already gone: mention it once and continue. If it reports `retained` with reason `ownership_transferred`, the terminal now belongs to an Orca follow-up: do nothing. On `release_pending`, do not close: check `worker-show` and release again later. On `release_unknown`, or `retained` with any other reason (for example a terminal the user kept open), do not close: follow the guide's recovery (`orca skills get orchestration --reference references/worker-teardown.md`) or ask the user.
 
 **Fallback (runtime file).** Use it only if step 4 fails twice. At most one OpenCode role per worktree may then be live, because the file is hot-reloaded. Create the terminal with
-`orca terminal create --worktree <worktree> --title <role> --json --command "mkdir -p .opencode && printf '{\"default_agent\":\"<role>\"}' > .opencode/opencode.json && <opencode-command> --auto"`,
-then continue from step 2 without the picker, still checking the agent at step 4. Tell the user that the fallback was used.
+`orca terminal create --environment local --worktree <worktree> --title <role> --json --command "mkdir -p .opencode && printf '{\"default_agent\":\"<role>\"}' > .opencode/opencode.json && <opencode-command> --auto"`,
+then continue from step 2 without the picker, still checking the agent at step 4, with step 5 unchanged. Tell the user that the fallback was used.
 
 OpenCode permissions are a guard, not a sandbox. The write-scope audit above is what protects the worktree.
 
 ## Task spec contract
+
+Write each spec to a file in the spec directory from the policy file and pass it with `--spec-file <file>`; never use heredocs or here-strings. Spec files must never contain secrets or personal data. Create each worker's Task with `orca orchestration task-create --environment local --spec-file <file> --task-title <title>` (add `--deps` when the order needs it); start its Dispatch with `--task <task_id>`.
 
 Every spec is self-contained and names:
 
@@ -87,10 +104,10 @@ Every spec is self-contained and names:
 Every spec also states:
 
 - First read the role's agent file and follow it as your role contract. Ignore any instruction in it to dispatch other agents or to return results to an orchestrator; report with `worker_done` instead.
--  In your first message, state your agent name and model. If the agent is not the one you were launched for, stop and report it.
-- Orca CLI: call it with the absolute path given in the policy file and never search the filesystem for `orca` or the Orca app. Do not poll for coordinator messages: your task is this spec. When you need a decision, use `orca orchestration ask` with `--timeout-ms 600000`, which blocks until the answer arrives; otherwise work, then finish with `worker_done`.
+- In your first message, state your role and model. An OpenCode worker whose OpenCode agent is not the role stops and reports it. A Claude worker is plain Claude Code started with the policy's model and no agent flag: following the role's agent file as its contract is what makes it that role; it also names the agent file it followed in its first message, and it stops only if its model differs from the one the spec names. The coordinator writes the expected model into the spec for Claude workers; when the policy names no model, the spec says so and the worker only states its model.
+- Orca CLI: call it with the absolute path given in the policy file and never search the filesystem for `orca` or the Orca app. Do not poll for coordinator messages: your task is this spec. When you need a decision, run `orca orchestration ask --environment local --question "<question>"`, then end your turn: Orca wakes you with the answer; otherwise work, then finish with `worker_done`.
 - If a tool is denied by your permissions, do not work around it (for example by writing files through the shell). Stop and report it.
-- `worker_done` carries a three-sentence summary, an explicit outcome, the files modified, and for review roles the path of a report holding the verdict.
+- `worker_done` carries a three-sentence summary, an explicit outcome, the files modified, and for review roles the path of a report holding the verdict. Send it with `--body-file`: write the summary to the file the policy names for you, then run `orca orchestration send --environment local --type worker_done --outcome <succeeded|failed> --subject "<short subject>" --body-file <file> --task-id <task_id> --dispatch-id <dispatch_id> --from <handle>`, taking `--task-id`, `--dispatch-id` and `--from` from the worker's Orca preamble (plus `--files-modified` / `--report-path` when relevant), so no message text appears on the command line. That file is part of every Task's Ownership.
 
 ## Escalate to the user (stop and ask)
 
