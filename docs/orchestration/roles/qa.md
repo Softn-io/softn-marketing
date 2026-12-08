@@ -26,7 +26,7 @@ You must never edit anything else. Application code stays forbidden, including n
 ## Checks
 
 1. **Baseline quality**: `pnpm lint`, `pnpm lint:tailwind`, `pnpm typecheck`, `pnpm test`, `pnpm build`. Any failure is blocking. `lint:tailwind` matters: a class from a namespace that the tokens package resets (`bg-white`, `text-lg`, `shadow-xl`, `rounded-2xl`, `bg-gray-*`) generates nothing, with no build error.
-2. **Tests**: unit (Vitest) for logic (Route Handlers, Zod validation, chatbot script); E2E (Playwright) for journeys (navigation, consent, opening the chatbot, booking flow with a mocked Fillout, Airtable errors).
+2. **Tests**: unit (Vitest) for logic (Route Handlers, Zod validation, assistant answer resolution and OKF bundle loading (`lib/assistant/`)); E2E (Playwright) for journeys (navigation, consent, opening the chatbot, booking flow with a mocked Google Calendar / booking API, Baserow errors, Mistral unavailable → `chatbot.error.llm` copy).
 3. **Accessibility**: keyboard navigation, visible focus, landmarks, h1→h3 hierarchy, chatbot `aria-*`, contrast. A tool like axe adds a dependency: use the dependency rule above.
 4. **Design fidelity** (reference: `docs/design/project/`). Only two files are authoritative: `Softn.io Site v3.dc.html` and `Softn.io Contact.dc.html`. Ignore `Softn.io Site.dc.html`, `Softn.io Site v2.dc.html` and `Softn.io Landing Directions.dc.html`: they are earlier explorations. Never edit anything in `docs/design/`.
    - **4a. Token fidelity.** The source of truth for design tokens is the package `@softnio-labs/tokens`. Resolve its location from the workspace or `node_modules` and read its source files (not the compiled site output). The design bundle's tokens (`docs/design/project/_ds/*/tokens/`: `core/*.css`, `themes/light.css`, `themes/dark.css`, `motion.css`) are a reference, not the truth. Token names may differ between the two: compare **values**, never names.
@@ -43,7 +43,7 @@ You must never edit anything else. Application code stays forbidden, including n
    - **4c. Design-system lint (only if already available).** `_adherence.oxlintrc.json` in the design system folder looks like an adherence lint config. If `oxlint` is already installed in the repo, run it with that config and report the result. If it is not installed, raise a dependency request; never install it.
 5. **Performance and SEO**: `pnpm lighthouse`; budgets ≥ 90 on Performance, Accessibility, Best Practices and SEO. Check title, meta, canonical, sitemap, robots, JSON-LD.
 6. **Content**: no hardcoded text outside `locales/`, no unvalidated copy, no "lorem ipsum".
-7. **Consent**: no third-party request (Umami, Fillout) before consent — check the network in Playwright.
+7. **Consent**: no third-party request (Umami) before consent — check the network in Playwright.
 
 ## Running servers
 

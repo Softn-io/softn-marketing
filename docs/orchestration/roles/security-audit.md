@@ -38,19 +38,27 @@ You may run as a subagent (Claude Code) or as a supervised worker under Orca, on
 
 - Variables are validated once in `lib/env/env.ts`.
 
-### Route Handlers, Server Actions, webhooks
+### Route Handlers, Server Actions, cron routes
 
-- Zod validation of every input, restricted HTTP methods, rate limiting, honeypot anti-spam.
+- Zod validation of every input, restricted HTTP methods, Upstash rate limiting on every Route Handler and Server Action (verify against the routes under `app/api/` and the actions under `actions/`).
 
-- Fillout webhook authenticity check, generic error messages, no personal data in logs.
+- Anti-spam: honeypot on the contact form, the booking request and the waitlist action; Altcha challenge verification on the contact form.
 
-- The Airtable token never appears client-side (check the bundle and the imports).
+- Secret-bearing routes: the reminders cron (`app/api/booking/reminders/route.ts`) checks `CRON_SECRET` in constant time, and only refused attempts are rate limited, so a correct secret is never locked out; the manage route (`app/api/booking/manage/route.ts`) verifies its signed link token before any Google call, and the manage page under `/rendez-vous/` sends no referrer; Gmail sends under the `gmail.send` scope only.
+
+- Generic error messages, no personal data in logs.
+
+- Google booking auth is keyless (Vercel OIDC token → Google Workload Identity Federation): no service-account key in the repo, the env or the history; the free/busy reads never expose event detail.
+
+- The Baserow token never appears client-side (check the bundle and the imports).
+
+- `MISTRAL_API_KEY` is server-only, never `NEXT_PUBLIC_`; the assistant fails closed: a missing key, an invalid bundle or an unavailable model answers the generic `chatbot.error.llm` copy, never an ungrounded answer.
 
 ### Headers and configuration
 
 - CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` in the Next.js config.
 
-- The CSP allows Fillout and Umami, and nothing else by default.
+- The CSP allows only the third parties the site actually loads in the browser; check them in `lib/security/securityHeaders.ts`. No third-party origin today: Umami goes through the site's own proxy prefix, and the home page alone widens `frame-ancestors` to the Umami dashboard.
 
 ### Dependencies
 
