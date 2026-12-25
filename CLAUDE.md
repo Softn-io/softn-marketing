@@ -47,7 +47,7 @@ Target scripts, to be created at project init (do not invent other names):
 
 ## Dependencies
 
-A hook blocks `pnpm add` and equivalents. Every dependency goes through a **"Dependency request"** raised to `/drive`, which submits it to Mel (package + version, justification, alternatives including "no dependency", size, license, advisories, personal data). Anticipated candidates, to be validated: `@softnio-labs/tokens`, `zod`, `vitest`, `@playwright/test`, `jsdom`, `@testing-library/react` (with its peer `@testing-library/dom`), `lucide-react` (icons), `@lhci/cli`, `next-intl` (later).
+A hook blocks `pnpm add` and equivalents. Every dependency goes through a **"Dependency request"** raised to `/drive`, which submits it to Mel (package + version, justification, alternatives including "no dependency", size, license, advisories, personal data). **Validated runtime dependencies** (besides `next`, `react` and `react-dom`, which are the stack itself): `@softnio-labs/tokens`, `zod`, `lucide-react` (icons), `@base-ui/react` (headless primitives), `altcha` and `altcha-lib` (contact anti-bot check). **Anticipated candidates, to be validated**: `vitest`, `@playwright/test`, `jsdom`, `@testing-library/react` (with its peer `@testing-library/dom`), `@lhci/cli`, `next-intl` (later).
 
 ## Content
 
