@@ -81,7 +81,7 @@ Colors, radii, spacing, typography and z-index go through `--softn-*` CSS variab
 
 - **Server Components by default.** `"use client"` only for real interactivity (chatbot, cookie banner, mobile menu), as low in the tree as possible.
 - The chatbot and the reservation flow of the booking are **lazy-loaded** (`next/dynamic`): they must not weigh on the initial load.
-- Complex interactive widgets (dialog, menu, accordion…) use an **accessible headless primitive library**; which one is decided with Mel and added through a dependency request (candidates: Radix UI, Base UI). Never hand-roll focus trapping, ARIA or keyboard handling for them.
+- Complex interactive widgets (dialog, menu, accordion…) use an **accessible headless primitive library**, **Base UI (`@base-ui/react`)**, validated by Mel. Never hand-roll focus trapping, ARIA or keyboard handling for them.
 - Simple elements (buttons, cards, sections) are plain components styled with Softn utilities.
 
 ## Caching

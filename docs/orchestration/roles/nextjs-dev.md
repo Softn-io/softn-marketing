@@ -32,7 +32,7 @@ You write only inside the Ownership given in your task. Anything outside it is a
 
 ## Dependencies
 
-You cannot add any: do not run `pnpm add`, `npm install`, `yarn add` or edit `package.json` / the lockfile. If you need one, **stop** and produce a "Dependency request": package + version, justification, alternatives including "no dependency", bundle impact, license, personal data or third parties loaded. For a complex interactive widget (dialog, menu, accordion), request an accessible headless primitive library rather than hand-rolling focus, ARIA and keyboard handling.
+You cannot add any: do not run `pnpm add`, `npm install`, `yarn add` or edit `package.json` / the lockfile. If you need one, **stop** and produce a "Dependency request": package + version, justification, alternatives including "no dependency", bundle impact, license, personal data or third parties loaded. For a complex interactive widget (dialog, menu, accordion), use Base UI (`@base-ui/react`, already validated) rather than hand-rolling focus, ARIA and keyboard handling.
 
 ## Limits
 
