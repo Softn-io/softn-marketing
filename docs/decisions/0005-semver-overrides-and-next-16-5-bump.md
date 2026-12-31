@@ -1,6 +1,6 @@
 # 0005 — semver overrides and the Next.js 16.5.3 bump
 
-- **Status:** Accepted
+- **Status:** Accepted, partly superseded by ADR 0006: the `semver@<5.7.3` selector is removed because `lighthouse@12.6.1` left the tree.
 - **Date:** 2026-12-29
 - **Issue:** #207 (resolve the `semver` ReDoS advisory)
 - **Scope:** `next` and `eslint-config-next` 16.4.6 → 16.5.3, plus three `semver` overrides. One overridden copy sits on a production path; the rest are dev-only.

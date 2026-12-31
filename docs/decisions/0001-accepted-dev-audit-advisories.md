@@ -1,6 +1,6 @@
 # 0001 — Dev-only audit advisories: overrides and accepted risk
 
-- **Status:** Accepted
+- **Status:** Accepted, partly superseded by ADR 0006: the `extract-zip` acceptance no longer applies, and several overrides were raised or removed.
 - **Date:** 2026-10-27
 - **Issue:** #48 (bump the Vercel CLI and resolve the dev-only pnpm audit advisories)
 - **Scope:** devDependencies only. `pnpm audit --prod` was and stays clean.

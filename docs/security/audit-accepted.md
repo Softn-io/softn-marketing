@@ -1,5 +1,7 @@
 # Accepted `pnpm audit` findings
 
+Superseded by `docs/decisions/0001-accepted-dev-audit-advisories.md` and `docs/decisions/0006-dev-audit-triage-and-tool-bumps.md`; kept for history.
+
 Snapshot: 2026-10-07 (issue #37). `pnpm audit`: 39 findings (5 low, 16 moderate, 18 high, 0 critical). `pnpm audit --prod`: 0 findings.
 
 ## Fixed
