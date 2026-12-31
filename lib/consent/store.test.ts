@@ -25,6 +25,7 @@ const createMemoryStorage = (): Storage => {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -72,17 +73,33 @@ describe('createConsentStore', () => {
     expect(store.getSnapshot()).toBeNull()
   })
 
-  it('treats an expired record as no choice', () => {
+  it.each([
+    ['2026-06-30T10:00:00.000Z', '2026-12-31T10:00:00.000Z'],
+    ['2026-02-28T10:00:00.000Z', '2026-08-31T10:00:00.000Z'],
+    ['2026-01-15T10:00:00.000Z', '2026-07-15T10:00:00.000Z'],
+  ])('treats a record decided on %s as no choice at %s', (decidedAt, now) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(now))
+
     const storage = createMemoryStorage()
-    const sixMonthsAgo = new Date()
-    sixMonthsAgo.setUTCMonth(sixMonthsAgo.getUTCMonth() - 6)
-    storage.setItem(
-      CONSENT_STORAGE_KEY,
-      JSON.stringify({ version: CONSENT_SCHEMA_VERSION, audience: true, decidedAt: sixMonthsAgo.toISOString() }),
-    )
+    storage.setItem(CONSENT_STORAGE_KEY, JSON.stringify({ version: CONSENT_SCHEMA_VERSION, audience: true, decidedAt }))
     const store = createConsentStore(() => storage)
 
     expect(store.getSnapshot()).toBeNull()
+  })
+
+  it('keeps a record decided on 1 July 2026 valid on 31 December 2026', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-31T10:00:00.000Z'))
+
+    const storage = createMemoryStorage()
+    storage.setItem(
+      CONSENT_STORAGE_KEY,
+      JSON.stringify({ version: CONSENT_SCHEMA_VERSION, audience: true, decidedAt: '2026-07-01T10:00:00.000Z' }),
+    )
+    const store = createConsentStore(() => storage)
+
+    expect(store.getSnapshot()).toMatchObject({ audience: true, decidedAt: '2026-07-01T10:00:00.000Z' })
   })
 
   it('treats a storage that throws as no choice', () => {

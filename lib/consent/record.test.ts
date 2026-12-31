@@ -60,6 +60,16 @@ describe('parseConsentRecord', () => {
     expect(parseConsentRecord(validRecord, expiry.getTime() - 1)).not.toBeNull()
   })
 
+  it.each([
+    ['2026-08-31T10:00:00.000Z', '2027-03-03T10:00:00.000Z'],
+    ['2027-08-31T10:00:00.000Z', '2028-03-02T10:00:00.000Z'],
+  ])('rejects a decision taken on %s at the rolled-over six-month boundary %s', (decidedAt, expiry) => {
+    const expiryTime = Date.parse(expiry)
+
+    expect(parseConsentRecord({ ...validRecord, decidedAt }, expiryTime - 1)).not.toBeNull()
+    expect(parseConsentRecord({ ...validRecord, decidedAt }, expiryTime)).toBeNull()
+  })
+
   it('rejects a decision dated in the future', () => {
     expect(parseConsentRecord(validRecord, DECIDED_AT_TIME - 1)).toBeNull()
   })
